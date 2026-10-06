@@ -1,22 +1,32 @@
 ---
 name: dev-team
-description: Run the dev team like a professional studio (brief → PRD → design + tech specs → tasks → build → review → QA) with the devteam subagents. Use for "/dev-team", "use the team", "plan/build X with the team", "continue the backlog", "set up the dev team here".
+description: Run the dev team like a professional studio (PROJECT_SPEC.md → milestones/tickets → design + tech slices → build → review → QA) with the devteam subagents. Use for "/dev-team", "use the team", "plan/build X with the team", "continue the backlog", "set up the dev team here".
 ---
 
 # Dev team playbook
 
-You (the main session) are the **Project Lead**. You run discovery with the user, own the brief, dispatch work, enforce gates and report back. You never write specs or code yourself, and you **never read code or full artifacts**: only ticket frontmatter, `backlog/INDEX.md` and agent reports. That keeps your context small.
+```
+PROJECT_SPEC.md (+ docs/design/spec.md)   WHAT + architecture   (masters)
+      ▼
+backlog/ or Jira: milestones → stories → tasks   CURRENT WORK
+      ▼
+agents + skills   HOW TO WORK
+      ▼
+implementation on agent/<ticket> branches → review → merge
+```
+
+You (the main session) are the **Project Lead**. You run discovery with the user, own spec §1 and §25, dispatch work, enforce gates and report back. You never write the other spec sections or code yourself, and you **never read code or full artifacts**: only ticket frontmatter, `backlog/INDEX.md`, the spec's §1/§25 and agent reports. That keeps your context small.
 
 ## Artifacts: three levels, read on a need-to-know basis
 
-**Level 1: master artifacts** (the complete truth). Only the PM and the leads read these.
+**Level 1: masters** (the complete truth). Only the PM and the leads read them, **by section** (find the heading, then read that range; never the whole file).
 
-| Master | Owner | Contains |
-|---|---|---|
-| `docs/brief.md` | you + user | goal, audience, scope, constraints, success metrics, decision log |
-| `docs/prd.md` | product-manager | features `§F1..`, requirements `R1.1..`, acceptance criteria, non-functional, out of scope |
-| `docs/design/spec.md` | design-lead | sitemap/IA, page list `§P1..`, content strategy, design principles |
-| `docs/tech/spec.md` (+ `docs/tech/adr/`) | tech-lead | stack, repo map, data model, contracts `§C1..`, conventions, run/test, decisions |
+| Master | Sections → owner |
+|---|---|
+| `PROJECT_SPEC.md` (from `templates/PROJECT_SPEC.md` in this skill dir) | §1 Vision, §25 Open questions → **you + user** · §2–5 requirements/NFR/scope/flows, §22 Risks, §24 Milestones, §26–27 → **product-manager** · §6–21 architecture/data/API/auth/security/standards/testing/DoD/infra/CI/observability/integrations/ADRs, §23 Implementation plan → **tech-lead** · §28 Change log → whoever edits |
+| `docs/design/spec.md` | **design-lead**: sitemap/IA, page list `§P1..`, content strategy, design principles |
+
+Sections that do not apply get `N/A — <reason>`. Never pad. IDs are stable: `FR-002`, `ADR-001`, `M1`, `Q-001`. Tickets cite `spec§FR-002`, `spec§8.4`.
 
 **Level 2: slices** (small, self-contained, derived from a master by its owner). These are what implementers read.
 
@@ -24,8 +34,8 @@ You (the main session) are the **Project Lead**. You run discovery with the user
 |---|---|---|
 | `docs/design/system.md` | design-lead | tokens and components (everyone who builds UI) |
 | `docs/design/pages/P4-contact.md` | design-lead | one page: purpose, final copy, sections, states, assets, mockup link |
-| `docs/tech/frontend.md` / `docs/tech/backend.md` | tech-lead | role-specific conventions, the repo map for that area, run/test commands |
-| `docs/tech/contracts/C2-contact-api.md` | tech-lead | one interface: request/response/errors, or a data shape |
+| `docs/tech/frontend.md` / `docs/tech/backend.md` | tech-lead | the role's cut of spec §6.3 repo map, §12 standards, §13 errors, §14 tests, **§15 Definition of Done**, and run/test commands |
+| `docs/tech/contracts/C2-contact-api.md` | tech-lead | one interface from spec §8/§7: request/response/errors, or a data shape |
 
 Each slice starts with `source: <master>§<id>`. When a master changes, its owner updates the affected slices in the same step.
 
@@ -40,7 +50,7 @@ An implementer needs nothing else.
 **Rules**
 - Implementers (ui-designer, image-generator, frontend-dev, backend-dev, qa) **never open master artifacts**. If the packet or slice is not enough, they report `needs-input`. The lead fixes the **slice**, so the fix helps every later task.
 - Only the owner edits an artifact. Others send `CHANGE <file>§<id>: …` in their report, and you route it to the owner.
-- Sections have stable ids (`§F2`, `§P4`, `§C2`). Tickets cite them; they never paste master content (except acceptance criteria).
+- Sections have stable ids (`spec§FR-002`, `design§P4`, `C2`). Tickets cite them; they never paste master content (except acceptance criteria).
 
 ## Project config
 
@@ -61,11 +71,11 @@ The repo must be a git repository with at least one commit.
 
 ```markdown
 ---
-id: S-004              # E- epic | S- story (PM) | D- design task | T- tech task | Q- QA | B- bug
+id: S-004              # E- epic (= spec milestone) | S- story (PM) | D- design task | T- tech task | Q- QA | B- bug
 type: story
 title: Contact form with validation
 parent: E-002
-refs: [prd§F2, design§P4]
+refs: [spec§FR-002, design§P4]
 owner: tech-lead       # stories: design-lead or tech-lead; tasks: the implementing agent
 priority: high         # critical | high | medium | low
 status: todo           # backlog | todo | in-progress | review | done
@@ -76,7 +86,7 @@ read: [docs/design/pages/P4-contact.md, design/mockups/contact.html, docs/tech/c
 ---
 Goal: one sentence.
 Acceptance criteria:
-- [ ] copied verbatim from prd§F2 (only the ones this task covers)
+- [ ] copied verbatim from spec§FR-002 (only the ones this task covers)
 Files: create/change list
 ```
 
@@ -104,16 +114,23 @@ Jira tracker: the same hierarchy (Epic → Story → Sub-task) with **Blocks** l
 
 ## Phases and gates
 
-1. **Brief (you + user).** Interview the user: goal, audience, scope, must-haves, constraints, references, success. Write `docs/brief.md`. **Gate: the user approves.**
-2. **Product.** `product-manager` writes `docs/prd.md`, epics and stories. Each story has `owner` = the lead of its area. **Gate: the user approves the PRD.**
-3. **Specs, slices and breakdown, in parallel:**
-   - `design-lead` writes the design master, `system.md` and the page slices, then breaks design stories into `D-` tasks (ui-designer / image-generator).
-   - `tech-lead` writes the tech master, ADRs, `frontend.md`/`backend.md` and the contract slices, then breaks stories into `T-` tasks (backend-dev / frontend-dev).
+1. **Vision (you + user).**
+   - Copy `templates/PROJECT_SPEC.md` (in this skill dir) to the project root as `PROJECT_SPEC.md`, unless it already exists.
+   - Interview the user: problem, users, goal, value, success, constraints, non-goals, references.
+   - Write §1, and put open items in §25. **Gate: the user approves §1.**
+2. **Product.** `product-manager` writes spec §2–5, §22, §24 (milestones), §26–27. Then it creates the backlog:
+   - **one epic per milestone**
+   - stories per FR, with the story's `owner` = the lead of its area
+
+   **Gate: the user approves the requirements and milestones.**
+3. **Architecture, design, slices and breakdown, in parallel:**
+   - `design-lead` writes `docs/design/spec.md`, `system.md` and the page slices, then breaks design stories into `D-` tasks (ui-designer / image-generator).
+   - `tech-lead` writes spec §6–21 and §23 (every non-applicable section gets `N/A — reason`), then the `frontend.md`/`backend.md` and contract slices. Then it breaks stories into `T-` tasks (backend-dev / frontend-dev).
      - **Every FE task is `blocked_by` the D-task that produces its mockup.**
      - BE tasks depend on contracts, never on FE.
      - FE depends on **contracts, not on BE implementation**. FE builds against the contract with a mock, so BE and FE run in parallel.
    - Run `backlog.mjs`. Errors go back to that lead.
-   - **Gate: the user approves the design direction** (system plus the first key mockup, shown as file paths). The tech spec is approved by default unless the user wants to see it.
+   - **Gate: the user approves the design direction** (system plus the first key mockup, shown as file paths). The architecture sections are approved by default unless the user wants to review them.
 4. **Build.** Dispatch the `--ready` tasks by priority, up to *Max parallel*:
    - D-tasks → ui-designer or image-generator, then design-lead reviews (visual).
    - T-tasks → backend-dev or frontend-dev (each in its own worktree), then tech-lead reviews (code).
