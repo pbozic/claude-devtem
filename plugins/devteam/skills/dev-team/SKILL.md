@@ -39,6 +39,7 @@ agent/<task> branches → review → merge → QA → release → handover
 ```markdown
 ## Dev team
 - Mode: lean | full
+- Control: review | pair | auto
 - Tracker: local (Backlog.md) | jira KEY
 - Review: local | pr
 - Base branch: main
@@ -58,7 +59,19 @@ agent/<task> branches → review → merge → QA → release → handover
 | Status report | at milestones | weekly / on request |
 | Discovery | audit + redirects | + competitor and reference analysis |
 
-The user switches anytime ("full blast", "go lean"). Persist it with `projects.mjs set X mode=full` and in CLAUDE.md.
+The user switches anytime ("full blast", "go lean").
+
+## Control: how hands-on the user is with code (default **review**)
+
+Applies to the implementers (frontend-dev, backend-dev, ui-designer). Always put `Control: <mode>` in their prompt. The user switches with "pair on TASK-12", "review mode", "auto mode". The CLAUDE.md value is the default.
+
+| Control | Dispatch | After the agent reports done |
+|---|---|---|
+| **pair** | **Foreground, one at a time, no isolation**: the agent edits the user's real checkout on a new `agent/…` branch. First check `git status` is clean (otherwise ask). Tell the user to set the permission mode to **"Ask before edits"** so every edit shows as a live diff to accept or reject (like Cursor). | Tech-lead review (per mode) of the uncommitted diff. Then the user confirms, and you commit. |
+| **review** | `isolation: "worktree"`, parallel allowed. The agent leaves its changes **uncommitted**. | 1. Tech-lead review (per mode) of `git -C <worktree> diff`.<br>2. Open the worktree in the user's editor: `cursor --add <worktree>` (or `code --add`). The Source Control panel and the margin marks show every change, side-by-side diffs and revert per chunk.<br>3. The user says "approve TASK-x". Commit what remains: `git -C <worktree> add -A && git -C <worktree> commit -m "<task-id>: <title>"`.<br>4. "Ready to merge" / PR as usual. |
+| **auto** | `isolation: "worktree"`, parallel. The agent commits. | Review the branch or PR afterwards (the old flow). |
+
+A rejected chunk or edit is feedback. If the user says why, send it to the same agent (SendMessage) for the next round. Persist it with `projects.mjs set X mode=full` and in CLAUDE.md.
 
 ## Documents (masters → slices → task packets)
 
@@ -155,7 +168,7 @@ When the user signs off a gate, the owner sets `status: Approved`, the version, 
 
 ## Dispatch rules (overhead control)
 
-- The prompt to an agent is only: `Task <id>. Project root <path>.`
+- The prompt to an agent is only: `Task <id>. Project root <path>.` For implementers, add `Control: <mode>` and pass `isolation: "worktree"` unless the mode is pair.
   - planners: add `Validator: <skill>/backlog.mjs` and the mode
   - full mode: pass `model: "opus"` to the non-coding agents (coding agents are always Opus)
   - add feedback when relevant
