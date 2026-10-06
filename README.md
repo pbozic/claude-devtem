@@ -5,7 +5,7 @@ A dev team of Claude Code subagents, packaged as a plugin marketplace.
 | Plugin | Contents |
 |---|---|
 | `devteam` | 8 subagents (product-manager, design-lead, ui-designer, image-generator, tech-lead, frontend-dev, backend-dev, qa) and the `dev-team` playbook skill |
-| `devteam-skills` | 27 design and engineering skills the agents use (frontend-design, ui-ux-pro-max, caveman, lean-build, webapp-testing, ...) |
+| `devteam-skills` | 30 design and engineering skills the agents use (frontend-design, ui-ux-pro-max, caveman, ponytail, lean-build, webapp-testing, ...) |
 
 Your main Claude session is the Project Lead. Each agent works in its own context and returns a short report. Devs, designers and QA work in git worktrees on `agent/<ticket>-<slug>` branches, and you merge.
 

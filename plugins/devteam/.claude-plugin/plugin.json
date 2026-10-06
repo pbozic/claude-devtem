@@ -1,6 +1,6 @@
 {
   "name": "devteam",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Dev team of subagents (PM, design, image, tech lead, FE, BE, QA) plus a /dev-team orchestration playbook.",
   "author": { "name": "Primož Božič" }
 }
