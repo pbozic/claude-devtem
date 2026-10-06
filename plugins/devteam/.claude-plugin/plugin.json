@@ -1,6 +1,8 @@
-﻿{
-  "name": "devteam",
-  "version": "1.2.0",
-  "description": "Dev team of subagents (PM, design, image, tech lead, FE, BE, QA) plus a /dev-team orchestration playbook.",
-  "author": { "name": "PrimoÅ¾ BoÅ¾iÄ" }
+{
+    "name":  "devteam",
+    "version":  "2.0.0",
+    "description":  "Professional studio workflow: 10 role subagents, dev-team playbook, branded docs (HTML/PDF/artifacts), Backlog.md tracker, quality gates.",
+    "author":  {
+                   "name":  "PrimoÅ¾ BoÅ¾iÄ"
+               }
 }

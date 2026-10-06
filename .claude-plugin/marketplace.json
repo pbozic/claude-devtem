@@ -6,7 +6,7 @@
     {
       "name": "devteam",
       "source": "./plugins/devteam",
-      "description": "Dev team of subagents (PM, design, image, tech lead, FE, BE, QA) plus a /dev-team orchestration playbook."
+      "description": "Professional studio workflow: 10 role subagents, dev-team playbook, branded docs (HTML/PDF/artifacts), Backlog.md tracker, quality gates."
     },
     {
       "name": "devteam-skills",

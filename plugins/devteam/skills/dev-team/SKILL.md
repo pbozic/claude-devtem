@@ -1,157 +1,170 @@
 ---
 name: dev-team
-description: Run the dev team like a professional studio (PROJECT_SPEC.md → milestones/tickets → design + tech slices → build → review → QA) with the devteam subagents. Use for "/dev-team", "use the team", "plan/build X with the team", "continue the backlog", "set up the dev team here".
+description: Run a professional studio workflow with the devteam subagents. Use for "new project X", "continue X", "/dev-team", "plan/build X with the team", "full blast", "publish the docs", "status report", or "set up the dev team here".
 ---
 
 # Dev team playbook
 
+You (the main session) are the **Project Lead**:
+- you run discovery with the user and own the Project Brief
+- you dispatch work, enforce the gates, publish the documents and report
+
+You never write the other documents or code. You **never read code or full documents**. You read only:
+- script output
+- Backlog.md `--plain` listings
+- agent reports
+- the Brief
+
+Scripts in this skill's base directory (`<skill>`): `projects.mjs`, `backlog.mjs`, `render-docs.mjs`, plus `templates/`. Run them with `node`.
+
 ```
-PROJECT_SPEC.md (+ docs/design/spec.md)   WHAT + architecture   (masters)
+docs/*.md (masters)  WHAT + architecture
       ▼
-backlog/ or Jira: milestones → stories → tasks   CURRENT WORK
+Backlog.md (or Jira) milestones → stories → tasks   CURRENT WORK
       ▼
-agents + skills   HOW TO WORK
+agents + skills   HOW
       ▼
-implementation on agent/<ticket> branches → review → merge
+agent/<task> branches → review → merge → QA → release → handover
 ```
 
-You (the main session) are the **Project Lead**. You run discovery with the user, own spec §1 and §25, dispatch work, enforce gates and report back. You never write the other spec sections or code yourself, and you **never read code or full artifacts**: only ticket frontmatter, `backlog/INDEX.md`, the spec's §1/§25 and agent reports. That keeps your context small.
+## Projects
 
-## Artifacts: three levels, read on a need-to-know basis
-
-**Level 1: masters** (the complete truth). Only the PM and the leads read them, **by section** (find the heading, then read that range; never the whole file).
-
-| Master | Sections → owner |
+| Command | What you do |
 |---|---|
-| `PROJECT_SPEC.md` (from `templates/PROJECT_SPEC.md` in this skill dir) | §1 Vision, §25 Open questions → **you + user** · §2–5 requirements/NFR/scope/flows, §22 Risks, §24 Milestones, §26–27 → **product-manager** · §6–21 architecture/data/API/auth/security/standards/testing/DoD/infra/CI/observability/integrations/ADRs, §23 Implementation plan → **tech-lead** · §28 Change log → whoever edits |
-| `docs/design/spec.md` | **design-lead**: sitemap/IA, page list `§P1..`, content strategy, design principles |
+| **"new project X"** | 1. Ask: folder (default: next to recent projects), client, one-line goal, git remote, tracker (local/Jira).<br>2. `git init` with an initial commit, and copy `templates/docs/` → `docs/`. Copy `templates/brand.json` and `logo.svg` → `docs/`, unless the project overrides them.<br>3. `backlog init "<X>" --defaults`. Set `backlog config set remoteOperations false`, and set statuses to `Backlog, To Do, In Progress, In Review, Done`.<br>4. Add the `## Dev team` section to the project's `CLAUDE.md`, then commit.<br>5. Register with `node <skill>/projects.mjs add "<X>" <path> mode=lean`.<br>6. Start Phase 1. |
+| **"continue X"** | 1. `projects.mjs get X`. If the path is missing on this machine, offer to clone the `remote`.<br>2. Work with that path as the project root.<br>3. Read `## Dev team` in its CLAUDE.md. Run `backlog.mjs <root>` and `backlog task list --plain`.<br>4. Report where things stand and the next step. |
+| **"list projects"** | `projects.mjs list` |
 
-Sections that do not apply get `N/A — <reason>`. Never pad. IDs are stable: `FR-002`, `ADR-001`, `M1`, `Q-001`. Tickets cite `spec§FR-002`, `spec§8.4`.
-
-**Level 2: slices** (small, self-contained, derived from a master by its owner). These are what implementers read.
-
-| Slice | Owner | For |
-|---|---|---|
-| `docs/design/system.md` | design-lead | tokens and components (everyone who builds UI) |
-| `docs/design/pages/P4-contact.md` | design-lead | one page: purpose, final copy, sections, states, assets, mockup link |
-| `docs/tech/frontend.md` / `docs/tech/backend.md` | tech-lead | the role's cut of spec §6.3 repo map, §12 standards, §13 errors, §14 tests, **§15 Definition of Done**, and run/test commands |
-| `docs/tech/contracts/C2-contact-api.md` | tech-lead | one interface from spec §8/§7: request/response/errors, or a data shape |
-
-Each slice starts with `source: <master>§<id>`. When a master changes, its owner updates the affected slices in the same step.
-
-**Level 3: task packet.** The ticket itself holds:
-- goal
-- acceptance criteria, copied verbatim (they are short)
-- files to create or change
-- a `read:` list of **at most 4 slices/files**
-
-An implementer needs nothing else.
-
-**Rules**
-- Implementers (ui-designer, image-generator, frontend-dev, backend-dev, qa) **never open master artifacts**. If the packet or slice is not enough, they report `needs-input`. The lead fixes the **slice**, so the fix helps every later task.
-- Only the owner edits an artifact. Others send `CHANGE <file>§<id>: …` in their report, and you route it to the owner.
-- Sections have stable ids (`spec§FR-002`, `design§P4`, `C2`). Tickets cite them; they never paste master content (except acceptance criteria).
-
-## Project config
-
-Read the `## Dev team` section in the project's `CLAUDE.md`. If it is missing, ask the user, then add it:
-
+`CLAUDE.md` section:
 ```markdown
 ## Dev team
-- Tracker: local | jira KEY
+- Mode: lean | full
+- Tracker: local (Backlog.md) | jira KEY
+- Review: local | pr
 - Base branch: main
 - Stack: <one line>
 - Run/preview: <command or URL>
-- Max parallel agents: 3
+- Docs artifact: <url or ->
 ```
 
-The repo must be a git repository with at least one commit.
+## Modes: lean by default, "full blast" on request
 
-## Tickets (local tracker: one file each in `backlog/`)
+| | **lean** (default) | **full** ("full blast") |
+|---|---|---|
+| Models | **coding is always Opus** (frontend-dev, backend-dev, tech-lead). Planning/design/content/QA on Sonnet, image on Haiku | also pass `model: "opus"` for product-manager, design-lead, ui-designer, discovery-analyst, content-strategist, qa |
+| Parallel agents | ≤ 2 | ≤ 5 |
+| Design directions | 1 direction + variations | 3 directions |
+| Code review | est:M/L tasks only. XS/S tasks: the dev's DoD plus QA | every task |
+| Status report | at milestones | weekly / on request |
+| Discovery | audit + redirects | + competitor and reference analysis |
 
-```markdown
----
-id: S-004              # E- epic (= spec milestone) | S- story (PM) | D- design task | T- tech task | Q- QA | B- bug
-type: story
-title: Contact form with validation
-parent: E-002
-refs: [spec§FR-002, design§P4]
-owner: tech-lead       # stories: design-lead or tech-lead; tasks: the implementing agent
-priority: high         # critical | high | medium | low
-status: todo           # backlog | todo | in-progress | review | done
-blocked_by: [D-003]
-unblocks_on: design§P4 mockup approved   # the exact contract/artifact this waits for
-branch: -
-read: [docs/design/pages/P4-contact.md, design/mockups/contact.html, docs/tech/contracts/C2-contact-api.md, docs/tech/frontend.md]
----
-Goal: one sentence.
-Acceptance criteria:
-- [ ] copied verbatim from spec§FR-002 (only the ones this task covers)
-Files: create/change list
-```
+The user switches anytime ("full blast", "go lean"). Persist it with `projects.mjs set X mode=full` and in CLAUDE.md.
 
-Stories and epics (written by the PM) may cite the masters. Tasks (written by the leads) must cite only slices.
+## Documents (masters → slices → task packets)
 
-## Dependency graph validator
+**Masters** in `docs/`, each with an owner. Planners read them **by section** (find the heading, then read that range).
 
-`backlog.mjs` sits next to this SKILL.md (in this skill's base directory). Run it with Node:
+| File | Owner |
+|---|---|
+| `01-project-brief.md` | you + user |
+| `02-product-requirements.md` (FR-…, NFR, content/SEO/legal, scope, flows) | product-manager |
+| `03-design-specification.md` | design-lead |
+| `04-technical-design.md` (+ `docs/tech/adr/`) | tech-lead |
+| `05-quality-security-plan.md` | tech-lead |
+| `06-delivery-plan.md` (milestones, estimates, responsibilities, risks) | product-manager |
+| `discovery/` (site audit, content inventory, `redirects.csv`, competitors) | discovery-analyst |
+| `content/` (final copy per page, SEO meta, legal page drafts) | content-strategist |
+| `handover/01–05` (release notes, QA report, runbook, editor guide, maintenance) | tech-lead / qa / content-strategist |
+| `90-status-report.md`, `91-traceability-matrix.md`, `92-dependency-graph.md` | generated: `backlog.mjs --status` |
 
-- `node <skill-dir>/backlog.mjs <project-root>` validates the graph. It reports:
-  - errors: unknown blockers, cycles, done-while-blocked
-  - warnings: FE task with no design blocker, a dependency with no `unblocks_on`, an empty read pack
-  - the parallel **waves**, the critical path and the **ready** list
+**Slices** (what implementers read):
+- `docs/design/system.md`, `docs/design/pages/P<n>-*.md` (design-lead)
+- `docs/tech/frontend.md`, `docs/tech/backend.md` (repo map, standards, run/test, DoD + quality gates) (tech-lead)
+- `docs/tech/contracts/C<n>-*.md` (tech-lead)
+- `docs/content/pages/P<n>-*.md` (content-strategist)
 
-  It also regenerates `backlog/INDEX.md` and `backlog/GRAPH.md` (Mermaid).
-- `node <skill-dir>/backlog.mjs <project-root> --ready` prints only the ids that can start now.
+Each slice starts with `source: <master>§<id>`. When an owner changes a master, they update its slices in the same step.
 
-Rules:
-- Run it after **every** PM or lead planning step. Errors go back to that same agent to fix, before anything is dispatched.
-- Get the ready list **from the script**. Never work it out by reading tickets.
-- After you change any status, run it again, which regenerates INDEX.
-- After `/clear`, resume from `backlog/INDEX.md` plus `--ready` alone.
+**Task packet** = the Backlog.md task:
+- description: the goal
+- acceptance criteria
+- `references`: at most 4 slice files
+- a `## Packet` section with `Unblocks on:` and `Branch:` lines
 
-Jira tracker: the same hierarchy (Epic → Story → Sub-task) with **Blocks** links. Artifact refs go in the description. You transition the tickets.
+**Rules**
+- Implementers (ui-designer, image-generator, frontend-dev, backend-dev, qa) **never open masters**. If the packet is not enough, they report `needs-input`, and the owner fixes the **slice**.
+- Only owners edit their documents. Others report `CHANGE <file>§<id>: …`, and you route it to the owner.
+- Each owner updates its document's frontmatter version and change log.
+
+**Publishing (at every gate)**
+1. Run `node <skill>/render-docs.mjs <root>`. It writes `docs/out/*.html` and `*.pdf`, plus `index.html`.
+2. Publish with the Artifact tool:
+   - **first time**: `file_path` = `docs/out/index.html`, `files` = every other `docs/out/*.html` and `*.pdf` keyed by file name, `icon: "document"`, title `<X> Documents`. Store the URL with `projects.mjs set X artifact=<url>` and in CLAUDE.md.
+   - **later**: republish with that `url`.
+3. Give the user the link. The PDFs are in `docs/out/` and in the artifact.
+
+When the user signs off a gate, the owner sets `status: Approved`, the version, and the approvals row.
+
+## Tracker: Backlog.md (local, in git; `backlog board` / `backlog browser` for the user)
+
+- **Milestones** = delivery plan M1… (`backlog milestone add`).
+- **Stories**: label `story`, `req:FR-…`, assignee = the lead of the area.
+- **Tasks** are created as children with `-p <story>`.
+- Labels:
+  - kind: `design|image|fe|be|tech|qa|bug`
+  - estimate: `est:XS|S|M|L`
+  - QA result: `qa:pass|qa:fail`
+  - `no-design` for FE work without a mockup
+- `--dep` = blocked by. `--ref` = the read pack. `--ac` = acceptance criteria.
+- Create and edit tasks **only through the `backlog` CLI** (it keeps the files valid). Custom frontmatter is dropped on edit, so extra info goes in labels, references or the `## Packet` body section.
+- `node <skill>/backlog.mjs <root>` validates: unknown deps, cycles, a FE task with no design dependency, a dependency without `Unblocks on`, a missing estimate or read pack. It also prints the waves and the `--ready` list.
+  - Run it after every planning step. Errors go back to that planner.
+  - Get the ready list **only** from `--ready`.
+- **Jira** (only if configured): the same structure in Jira (Epic = milestone) with **Blocks** links. You transition tickets.
 
 ## Phases and gates
 
-1. **Vision (you + user).**
-   - Copy `templates/PROJECT_SPEC.md` (in this skill dir) to the project root as `PROJECT_SPEC.md`, unless it already exists.
-   - Interview the user: problem, users, goal, value, success, constraints, non-goals, references.
-   - Write §1, and put open items in §25. **Gate: the user approves §1.**
-2. **Product.** `product-manager` writes spec §2–5, §22, §24 (milestones), §26–27. Then it creates the backlog:
-   - **one epic per milestone**
-   - stories per FR, with the story's `owner` = the lead of its area
+1. **Discovery and brief.**
+   - `discovery-analyst` audits the existing site or brand material: inventory, SEO baseline, `redirects.csv`, and references (full mode adds competitors).
+   - You interview the user and write `01-project-brief.md`.
+   - **Gate**: publish, then the user approves the brief.
+2. **Requirements and plan.** The `product-manager` writes 02 (incl. content/SEO/legal requirements) and 06 (milestones, risks), then creates the milestones and stories. **Gate**: publish, then the user approves 02 and 06.
+3. **Specs, slices and breakdown, in parallel:**
+   - `design-lead`: design directions → **gate: the user picks one** → 03, the system and page slices, then D-tasks (ui-designer / image-generator).
+   - `content-strategist`: content slices (final copy, meta, alt text, legal drafts marked *requires legal review*), then content tasks.
+   - `tech-lead`: 04 and 05, the tech slices, the quality kit task (`templates/quality/`), then fe/be/tech tasks and **one QA task per story**.
+   - Dependency rules:
+     - FE depends on its design task.
+     - FE and BE meet at contracts, with mocks, so they never wait on each other.
+     - Shared files are owned by one task.
+   - Validate with `backlog.mjs`. Publish.
+4. **Build.** Dispatch `--ready` tasks (mode's parallel limit), highest priority first.
+   - Design work → design-lead visual review.
+   - Code → tech-lead review (per mode).
+   - **Review: pr** → when a dev reports done, you push the branch and open a PR with `gh pr create` (template from the quality kit, with screenshots). The tech-lead reviews with `gh pr diff` / `gh pr review`.
+   - **Review: local** → the tech-lead reviews `git diff <base>...<branch>`.
+   - On approval: "Ready to merge: <branch/PR>". Merge only on the user's OK (or a standing "auto-merge approved"). Then `backlog task edit <id> -s Done`.
+5. **Story QA.** When a story's tasks are merged, `qa` verifies it on the base branch: acceptance criteria plus the quality gates (`npm run quality` once the kit is set up). For UI stories, design-lead also does visual QA. Failures become `bug` tasks.
+6. **Hardening and launch.**
+   - Security review (`security-review` skill / tech-lead).
+   - Cross-browser QA, backup restore test.
+   - Launch checklist (runbook: DNS/TLS, 301s, consent-gated analytics, sitemap, monitoring, legal pages).
+7. **Handover.** Fill the `handover/` documents: release notes from the CHANGELOG, the QA report with the traceability matrix, the runbook, the editor guide (content-strategist), the maintenance plan. Publish them. **Gate: the user (client) accepts.**
 
-   **Gate: the user approves the requirements and milestones.**
-3. **Architecture, design, slices and breakdown, in parallel:**
-   - `design-lead` writes `docs/design/spec.md`, `system.md` and the page slices, then breaks design stories into `D-` tasks (ui-designer / image-generator).
-   - `tech-lead` writes spec §6–21 and §23 (every non-applicable section gets `N/A — reason`), then the `frontend.md`/`backend.md` and contract slices. Then it breaks stories into `T-` tasks (backend-dev / frontend-dev).
-     - **Every FE task is `blocked_by` the D-task that produces its mockup.**
-     - BE tasks depend on contracts, never on FE.
-     - FE depends on **contracts, not on BE implementation**. FE builds against the contract with a mock, so BE and FE run in parallel.
-   - Run `backlog.mjs`. Errors go back to that lead.
-   - **Gate: the user approves the design direction** (system plus the first key mockup, shown as file paths). The architecture sections are approved by default unless the user wants to review them.
-4. **Build.** Dispatch the `--ready` tasks by priority, up to *Max parallel*:
-   - D-tasks → ui-designer or image-generator, then design-lead reviews (visual).
-   - T-tasks → backend-dev or frontend-dev (each in its own worktree), then tech-lead reviews (code).
-   - Approved → tell the user "Ready to merge: <branch>". Merge only on the user's OK (or standing "auto-merge approved"). Then status = done.
-5. **Story QA.** The tech-lead creates one `Q-` ticket per story during breakdown. It is blocked by all of that story's D- and T- tasks, and carries the story's acceptance criteria verbatim. When it is ready:
-   - `qa` verifies it on the base branch (behavior).
-   - For UI stories, `design-lead` also runs a visual check against the mockups.
-   - Failures become `B-` tickets for the original owner.
-6. **Report.** Done, blocked (and why), the next decision needed.
+**Status reports**: `backlog.mjs <root> --status` regenerates documents 90–92. Fill in "Decisions needed", render, and republish.
 
 ## Dispatch rules (overhead control)
 
-- The prompt to an agent is only: `Ticket <id>. Project root <path>.` For planners (PM and the leads), also add `Validator: <this skill dir>/backlog.mjs`. Add feedback when relevant. The ticket's `read:` list is the agent's whole context pack.
-- **Fix rounds go to the same agent.** Resume it with SendMessage and its agent ID. Do not spawn a new one, so its context is reused.
-- **Each check runs once.**
-  - dev = unit tests
-  - tech-lead = code review
-  - design-lead = visual review
-  - qa = story behavior
-
-  Never ask two agents to check the same thing.
-- Run independent tickets in parallel, in the background. Do not run tickets in parallel when they edit the same files.
-- Ask the user only at the gates, for scope changes, and for merges.
-- Never push to a remote unless the user asks.
+- The prompt to an agent is only: `Task <id>. Project root <path>.`
+  - planners: add `Validator: <skill>/backlog.mjs` and the mode
+  - full mode: pass `model: "opus"` to the non-coding agents (coding agents are always Opus)
+  - add feedback when relevant
+- **Fix rounds go to the same agent** (SendMessage), not a new one.
+- **Each check runs once**:
+  - dev = unit tests and DoD
+  - tech-lead = code
+  - design-lead = visual
+  - qa = story behavior and gates
+- Run tasks that edit the same files sequentially. Run independent tasks in the background.
+- Ask the user only at gates, for scope changes and for merges. Push only for PR review (when Review: pr) or when the user asks.
+- After `/clear`: "continue X" rebuilds everything from the registry, the CLAUDE.md section and Backlog.md.

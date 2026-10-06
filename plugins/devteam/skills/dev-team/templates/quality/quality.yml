@@ -1,0 +1,30 @@
+name: quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+      - run: npm run build --if-present
+      - run: npx playwright install --with-deps chromium
+      # Serve the site on :8080. Replace with the stack's command (see the quality kit README).
+      - run: npx serve -l 8080 dist &
+      - run: npx wait-on http://localhost:8080
+      - run: npm run quality
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-report
+          path: |
+            quality-report/
+            test-results/
+            playwright-report/
