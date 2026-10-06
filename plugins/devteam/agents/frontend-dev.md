@@ -43,5 +43,6 @@ TASK: <id>
 BRANCH: <branch> @ <absolute worktree or checkout path>
 CHANGED: <paths>
 VERIFY: <command/url>
+TOUR: <3–6 key spots, most important first: path:line, what changed and why; …>
 NOTES: gates result; mocks used; skipped (ponytail); CHANGE requests
 ```

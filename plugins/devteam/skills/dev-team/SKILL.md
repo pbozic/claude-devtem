@@ -39,7 +39,7 @@ agent/<task> branches → review → merge → QA → release → handover
 ```markdown
 ## Dev team
 - Mode: lean | full
-- Control: review | pair | auto
+- Control: auto | review | pair
 - Tracker: local (Backlog.md) | jira KEY
 - Review: local | pr
 - Base branch: main
@@ -61,7 +61,22 @@ agent/<task> branches → review → merge → QA → release → handover
 
 The user switches anytime ("full blast", "go lean").
 
-## Control: how hands-on the user is with code (default **review**)
+## Watching the code: follow mode and code tours (no diff views)
+
+- **Follow mode** (on by default): a plugin hook opens every file an agent edits in the user's editor (Cursor/VS Code) at the edited line, live. Worktrees are added to the workspace once, so the git gutter shows the changes in place.
+  - "follow on" → `node <skill>/follow.mjs on`
+  - "follow frontend-dev" (or several agent names, `main` = this session) → `follow.mjs on frontend-dev`
+  - "follow off" → `follow.mjs off`
+
+  With several implementers running at once the editor jumps between them, so suggest following one agent.
+- **Code tour**: every implementer report has a `TOUR:` line (3–6 key spots, `path:line, what/why`). After a task, or on "tour TASK-x":
+  1. Open the spots one at a time: `node <skill>/follow.mjs open <path> <line>`.
+  2. Say the "what/why" in one line each.
+  3. Wait for "next". A question or change request goes to the same agent.
+
+  Paths in a worktree stay valid until it is cleaned up. After a merge, use the same relative path in the main checkout.
+
+## Control: how hands-on the user is with code (default **auto**)
 
 Applies to the implementers (frontend-dev, backend-dev, ui-designer). Always put `Control: <mode>` in their prompt. The user switches with "pair on TASK-12", "review mode", "auto mode". The CLAUDE.md value is the default.
 
