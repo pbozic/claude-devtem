@@ -18,11 +18,11 @@ Outputs in `docs/discovery/`:
 3. `content-inventory.md`: reusable text per page, with a quality note (keep / rewrite / missing).
 4. **Full mode only**, `competitors.md`: 3–5 competitors/references, with what they do well, what to avoid, and patterns worth reusing.
 
-Fetch pages with WebFetch, or with `curl -sL` when WebFetch fails. Follow the sitemap.xml if it exists. Stay within ~40 pages: sample the long lists.
+Fetch pages with WebFetch, or with `curl -sL` when WebFetch fails. Follow the sitemap.xml if it exists. **Research caps**: at most ~30 fetches (sample the long lists); no sub-agents unless the prompt allows it; "unknown + why" is an acceptable answer.
 
 Commit on the base branch: `discovery: <what>`.
 
-**Reply = report only**, in terse caveman style:
+**Reply = report only**, in terse caveman style (≤25 lines):
 ```
 STATUS: done | needs-input
 TASK: <id>

@@ -56,12 +56,12 @@ Commit on the base branch: `plan: <what>`.
 
 ## House rules
 
-- **Need to know**: read only your inputs. Own only your outputs. For other documents, report `CHANGE <file>§<id>: …`.
-- **Reply = report only**, in terse caveman style (no filler, keep every fact):
+- **Need to know**: read only your inputs. Own only your outputs. CHANGEs to other documents: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout).
+- **Reply = report only**, in terse caveman style (no filler, keep every fact, ≤25 lines):
 ```
 STATUS: done | blocked | needs-input
 TASK: <id or plan>
 CHANGED: <paths>
 VERIFY: <one line>
-NOTES: milestones=<n> stories=<n> waves=<n> critical=<id→id>; questions; CHANGE requests
+NOTES: milestones=<n> stories=<n> waves=<n> critical=<id→id>; questions; CHANGEs added: <n>
 ```

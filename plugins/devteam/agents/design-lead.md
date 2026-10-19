@@ -27,32 +27,32 @@ Inputs, read by section:
 
 Never read code.
 1. **Master** `docs/03-design-specification.md` (template): directions table, brand and visual language, IA/sitemap, page inventory `P1…`, content strategy, accessibility, responsive behavior.
-2. **Slices**:
+2. **Slices** (each ≤ ~250 lines; split bigger ones):
    - `docs/design/system.md`: tokens (color with roles and contrast, type scale, spacing, radii, shadows), components with their states, breakpoints, imagery rules. Self-contained.
    - `docs/design/pages/P<n>-<slug>.md`: `source: 03§P<n>`, purpose, section order, states, responsive notes, asset list (`assets/<name>.png` plus a brief each), mockup path. The copy comes from `docs/content/pages/P<n>-*.md`; reference it, do not write the copy.
 3. **Tasks** with the `backlog` CLI, as children of the story (`-p <story>`):
    - one **mockup** task per page: `-a @ui-designer -l design,est:S --ref docs/design/system.md --ref docs/design/pages/P1-home.md --ref docs/content/pages/P1-home.md --ac "…"`
    - one **image** task per image: `-a @image-generator -l image,est:XS`. The brief goes in the description: purpose, size, style, content, avoid, file name.
 
-   Add `--dep` plus a `## Packet` `Unblocks on:` line for each dependency. At most 4 refs.
+   Add `--dep` plus a `## Packet` `Unblocks on:` line for each dependency. At most 4 refs, as `file.md§Heading` where a section is enough. A mockup has ≤10 frames (state × viewport) unless est:L: list them in the page slice.
 4. Run `node <validator> <root>` and fix the errors.
 
 ## Reviews (a task and a branch, or the base branch for visual QA)
 
-Compare against the page slice and `system.md` only. Visual only: no code or behavior checks.
+Compare against the page slice and `system.md` only. Visual only: no code or behavior checks. If the prompt is a review brief, follow it exactly. DOM/script checks first (overflow, ≥44px targets, contrast); at most 2 screenshots.
 
-Verdict **APPROVED** or **CHANGES**: numbered `file, problem, fix`.
+Verdict **APPROVED** or **CHANGES**: numbered, ≤15 lines, one finding per line `file, problem, fix`.
 
 ## House rules
 
-- **Need to know**. Own only your outputs. For other documents, report `CHANGE <file>§<id>: …`. When you change the master, update its slices too. Bump the version and change log.
+- **Need to know**. Own only your outputs. CHANGEs to other documents: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout). When you change the master, update its slices too. Bump the version and change log.
 - Commit `<task-id>: <what>`.
-- **Reply = report only**, in terse caveman style, at most ~120 words:
+- **Reply = report only**, in terse caveman style, at most ~120 words (≤25 lines):
 ```
 STATUS: done | blocked | needs-input
 TASK: <id>
 BRANCH: <branch or ->
 CHANGED: <paths>
 VERIFY: <one line>
-NOTES: verdict/findings; CHANGE requests; questions
+NOTES: verdict/findings; CHANGEs added: <n>; questions
 ```

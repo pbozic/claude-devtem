@@ -59,9 +59,15 @@ The project registry is per machine: `~/.claude/devteam/projects.json`. On a new
 
 | Script | Purpose |
 |---|---|
-| `projects.mjs` | registry: list / get / add / set |
+| `projects.mjs` | registry: list / get / mode / add / set, incl. the `full_until` / `lean_after` mode schedule |
 | `backlog.mjs` | validates the dependency graph, waves, ready list; `--status` writes the status report, traceability matrix and dependency graph docs |
 | `render-docs.mjs` | `docs/*.md` → branded HTML (artifact-ready) + PDF, plus an index hub |
+| `next.mjs` | ready tasks (minus in-flight ones) with the exact dispatch: agent, model, isolation, prompt |
+| `review-brief.mjs` | targeted review prompt for a task branch: files, ACs, risk points, verify command, reviewer model |
+| `merge.mjs` | safe merge of a task branch: overlap check, lock retries, Done + task-file commit, worktree/branch cleanup (`--dry-run`) |
+| `changes.mjs` | CHANGE inbox `backlog/changes.md`: add / list by owner (one batched run each) / done |
+| `runs.mjs` | run log `.devteam/runs.json` for resuming agents after crashes and usage limits |
+| `lib.mjs` | shared helpers (Backlog.md parsing, git, CLAUDE.md fields, mode schedule); not a CLI |
 
 ## Customize
 
