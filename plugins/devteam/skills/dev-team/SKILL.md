@@ -16,7 +16,7 @@ You never write the other documents or code. You **never read code or full docum
 - the Brief
 
 Scripts in this skill's base directory (`<skill>`), run with `node`, each with `--help`, plus `templates/`:
-- `projects.mjs` registry and mode schedule · `backlog.mjs` validator, waves, status docs · `render-docs.mjs` docs → HTML/PDF · `follow.mjs` follow mode
+- `projects.mjs` registry and mode schedule · `backlog.mjs` validator, waves, status docs · `render-docs.mjs` docs → HTML/PDF
 - `next.mjs` ready tasks with their exact dispatch · `review-brief.mjs` targeted review prompt · `merge.mjs` merge, Done, cleanup
 - `changes.mjs` CHANGE inbox (`backlog/changes.md`) · `runs.mjs` run log for crash resume (`.devteam/runs.json`)
 
@@ -64,18 +64,9 @@ agent/<task> branches → review → merge → QA → release → handover
 
 The user switches anytime ("full blast", "go lean") or schedules it: "full blast until 7" → `projects.mjs set X mode=full full_until=07:00`; "go lean at 18:00" → `lean_after=18:00`. **Check it every turn** with `projects.mjs mode X` (next.mjs's header shows it too): it applies a due switch, then you update CLAUDE.md and tell the user. Session crons die with a crashed session; the registry doesn't.
 
-## Watching the code: follow mode and code tours (no diff views)
+## Watching the code: code tours (no diff views)
 
-- **Follow mode** (on by default): a plugin hook opens every file an agent edits in the user's editor (Cursor/VS Code) at the edited line, live. Worktrees are added to the workspace once, so the git gutter shows the changes in place.
-  - "follow on" → `node <skill>/follow.mjs on`
-  - "follow frontend-dev" (or several agent names, `main` = this session) → `follow.mjs on frontend-dev`
-  - "follow off" → `follow.mjs off`
-
-  With several implementers running at once the editor jumps between them, so suggest following one agent.
-- **Code tour**: every implementer report has a `TOUR:` line (3–6 key spots, `path:line, what/why`). After a task, or on "tour TASK-x":
-  1. Open the spots one at a time: `node <skill>/follow.mjs open <path> <line>`.
-  2. Say the "what/why" in one line each.
-  3. Wait for "next". A question or change request goes to the same agent.
+- **Code tour**: every implementer report has a `TOUR:` line (3–6 key spots, `path:line, what/why`). After a task, or on "tour TASK-x", walk the spots one at a time: cite each `path:line` and say its "what/why" in one line, then wait for "next". A question or change request goes to the same agent.
 
   Paths in a worktree stay valid until it is cleaned up. After a merge, use the same relative path in the main checkout.
 
