@@ -5,6 +5,9 @@
 //        status=limit resume=<HH:MM> after a usage-limit (429) failure.
 //   node runs.mjs <root> end <task> [status=done|failed|blocked] [k=v ...]
 //   node runs.mjs <root> list [--all]      open runs (running|limit) with the resume step; --all: every run
+//   node runs.mjs <root> cost              token use by agent type, model and kind, plus the 5 costliest tasks
+// Record tokens on end: runs.mjs <root> end <task> tokens=<subagent_tokens from the agent result>.
+// Fix rounds on the same task add up (tokens accumulate per task across runs).
 // list fills in a missing branch/worktree from an agent/<task>-* branch.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -66,9 +69,23 @@ if (cmd === "start") {
     const when = r.status === "limit" ? `at ${time(r.resume)}, once: ` : "";
     const where = r.worktree ? ` Resume in ${r.worktree} on ${r.branch}.` : r.branch ? ` Resume on ${r.branch}.` : "";
     const iso = r.worktree ? "" : `isolation: "worktree", `;
-    console.log(`  resume ${when}SendMessage(${r.agent || "<agent id>"}, "continue from where you stopped"); agent gone → Agent(subagent_type: "devteam:${r.type}", ${iso}prompt: "Task ${r.task}. Project root ${root}. Control: ${control}. Mode: ${mode}.${where}")`);
+    console.log(`  resume ${when}SendMessage(${r.agent || "<agent id>"}, "continue from where you stopped"); agent gone → Agent(subagent_type: "devteam:${r.type}", ${iso}prompt: "Task ${r.task}. Project root ${root}. Control: ${control}. Mode: ${mode}. Kit: ${import.meta.dirname}.${where}")`);
   }
+} else if (cmd === "cost") {
+  const n = (r) => Number(r.tokens ?? 0);
+  const total = runs.reduce((a, r) => a + n(r), 0);
+  if (!total) (console.log("no tokens recorded (end runs with tokens=<subagent_tokens>)"), process.exit(0));
+  const k = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : `${Math.round(v / 1000)}k`);
+  const group = (key) => {
+    const m = new Map();
+    for (const r of runs) m.set(key(r), (m.get(key(r)) ?? 0) + n(r));
+    return [...m].filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([g, v]) => `${g} ${k(v)} (${Math.round((100 * v) / total)}%)`).join(", ");
+  };
+  console.log(`total    ${k(total)} over ${runs.filter(n).length} runs`);
+  console.log(`by agent ${group((r) => r.type || "?")}`);
+  console.log(`by model ${group((r) => r.model || "default")}`);
+  console.log(`by task  ${group((r) => r.task).split(", ").slice(0, 5).join(", ")}`);
 } else {
-  console.error(`unknown command ${cmd} (start | end | list)`);
+  console.error(`unknown command ${cmd} (start | end | list | cost)`);
   process.exit(1);
 }

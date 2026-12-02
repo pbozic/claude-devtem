@@ -1,34 +1,39 @@
 # claude-devteam
 
-A professional studio workflow for Claude Code: role subagents, an orchestration playbook, document templates rendered to branded HTML/PDF and Claude artifacts, a git-native tracker, and quality gates.
+A professional studio workflow for Claude Code, for any project type: role subagents, an orchestration playbook, project profiles, risk-tiered review with semantic briefs, document templates rendered to branded HTML/PDF and Claude artifacts, a git-native tracker, and quality gates. It follows the [Agentic Development & Codebase Ownership Protocol](plugins/devteam/skills/dev-team/templates/docs/AGENTIC_DEVELOPMENT.md): optimize for understood, verified, maintainable functionality per hour, not lines of code.
 
 | Plugin | Contents |
 |---|---|
-| `devteam` | 10 subagents (discovery-analyst, product-manager, design-lead, ui-designer, image-generator, content-strategist, tech-lead, frontend-dev, backend-dev, qa), the `dev-team` playbook, scripts and templates |
-| `devteam-skills` | 30 supporting skills (frontend-design, ui-ux-pro-max, caveman, ponytail, lean-build, webapp-testing, …) for machines that don't have them |
+| `devteam` | 13 subagents (discovery-analyst, product-manager, design-lead, ui-designer, image-generator, content-strategist, tech-lead, frontend-dev, backend-dev, engineer, 3d-artist, qa, knowledge-agent), the `dev-team` playbook, profiles, scripts and templates |
+| `devteam-core` | skills for every project: ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop |
+| `devteam-web` | web design and frontend: frontend-design, design-taste-frontend, ui-ux-pro-max, ui-styling, design-system, motion, webapp-testing, … |
+| `devteam-brand` | brand, brandkit, banner-design, imagegen-frontend-web |
+| `devteam-mobile` | ios-swiftui, imagegen-frontend-mobile |
+| `devteam-3d` | blender-bpy (headless bpy, `check.py` budgets, preview renders) |
 
 ```
-docs/*.md (masters: brief, requirements, design, technical, quality & security, delivery)   WHAT
-      ▼
-Backlog.md: milestones → stories → tasks (git-native)   CURRENT WORK
-      ▼
-agents + skills   HOW
-      ▼
-agent/<task> branches → review (local or PR) → merge → QA → release → handover pack
+docs/*.md masters (WHAT) ─▶ Backlog.md stories → tasks (est, risk, skills) ─▶ agents on agent/<task> branches
+   ─▶ review ─▶ semantic brief (knowledge agent) ─▶ you accept ─▶ merge ─▶ QA ─▶ release ─▶ handover
 ```
 
-Your main session is the Project Lead. Each agent works in its own context from a small task packet (at most 4 reference files) and replies with a short report.
+Your main session is the Project Lead. Each agent works in its own context from a small task packet and replies with a short report.
 - **Lean mode** is the default. Say "full blast" for full mode.
-- **Coding is always Opus.**
+- **Profiles** pick the agents, phases and skills: `site`, `webapp`, `api`, `ios`, `blender`, `existing` (combine with `+`, e.g. `existing+webapp`). A Blender project never loads web skills.
+- **Risk tiers** (`risk:low|med|high`): high-risk tasks plan first, never run unattended, and can't merge without a brief you've read.
+- **The unreviewed backlog is capped**: when you're behind on reviews, agents switch to tests, fixes and knowledge work instead of producing more features.
 
 ## Use
 
 ```
-new project Elektro Škof        # folder, git, docs skeleton, Backlog.md, registry, discovery
-continue elektro-skof           # resume from the registry + backlog
+new project Elektro Škof        # asks the profile; folder, git, docs, AGENTS.md, Backlog.md, skill packs, registry
+adopt ~/code/legacy-app         # existing codebase: knowledge baseline (codemap, rules, flows) before any change
+continue elektro-skof           # one digest (resume.mjs): runs, reviews waiting, next dispatches, inbox
 list projects
 full blast / go lean
-publish the docs                # render HTML + PDF, publish or update the project's documents artifact
+tour TASK-12 / explain checkout / quiz TASK-12
+accept TASK-12                  # after reading its brief
+hotfix: <what broke>
+publish the docs
 status report
 ```
 
@@ -39,14 +44,25 @@ Boards for humans: `backlog board` (terminal) or `backlog browser` (web, drag an
 ```bash
 claude plugin marketplace add pbozic/claude-devteam   # or a local path / git URL
 claude plugin install devteam@primzy-devteam
-claude plugin install devteam-skills@primzy-devteam   # skip if the skills are already in ~/.claude/skills
+claude plugin install devteam-core@primzy-devteam
+claude plugin install devteam-web@primzy-devteam       # and devteam-brand / devteam-mobile / devteam-3d as needed
 npm i -g backlog.md                                    # git-native tracker
 ```
+
+**Keep optional packs off by default** in `~/.claude/settings.json`. Each project turns on what its profile needs (`profile.mjs apply` writes the project's `.claude/settings.json`; project settings override user settings):
+
+```json
+{ "enabledPlugins": { "devteam-web@primzy-devteam": false, "devteam-brand@primzy-devteam": false,
+                      "devteam-mobile@primzy-devteam": false, "devteam-3d@primzy-devteam": false } }
+```
+
+Upgrading from `devteam-skills`: run `claude plugin uninstall devteam-skills@primzy-devteam`, then install the packs above. Skills you also keep in `~/.claude/skills` show up twice in every session's skill list. Keep one copy.
 
 Also needed:
 - **Node 24+**, and **Chrome or Edge** for PDFs (set `DEVTEAM_BROWSER` to override the browser path).
 - **Images**: the Codex CLI (`npm i -g @openai/codex`), then `codex login` → Sign in with ChatGPT.
 - **PR review mode**: the GitHub CLI (`gh auth login`).
+- **iOS**: Xcode with command-line tools. **Blender**: `blender` on PATH (tested with 5.2).
 - **Jira mode** (optional): the Atlassian connector on your claude.ai account.
 
 The project registry is per machine: `~/.claude/devteam/projects.json`. On a new machine, "continue X" offers to clone the project's remote.
@@ -59,16 +75,23 @@ The project registry is per machine: `~/.claude/devteam/projects.json`. On a new
 
 | Script | Purpose |
 |---|---|
+| `resume.mjs` | one ≤40-line digest for "continue X" (replaces running five scripts) |
+| `next.mjs` | ready tasks with the exact dispatch: agent, model (by size and risk), control, skills (by profile), review-backlog cap |
+| `review-brief.mjs` | targeted review prompt: files, ACs, risk points, weakened-test and size flags, verify command, reviewer model |
+| `brief.mjs` | semantic review brief skeleton `docs/briefs/<task>.md` (shas, scope, line ranges, tour) + knowledge-agent dispatch |
+| `merge.mjs` | safe merge: brief gate for risk:high, `Accepted:` record, overlap check, lock retries, Done, cleanup, verify, stale-knowledge note |
+| `knowledge.mjs` | `docs/code/` knowledge layer: init, stale sections (from git, per cited path), baseline |
+| `profile.mjs` | project profiles: list / show / apply (per-project skill packs) |
+| `quiet.mjs` | runs tests/builds/renders and prints PASS or only the failure lines; full log in `.devteam/logs/` |
+| `backlog.mjs` | validates the dependency graph, risk labels, waves, ready list; `--status` writes status report (incl. awaiting review), traceability matrix, dependency graph |
 | `projects.mjs` | registry: list / get / mode / add / set, incl. the `full_until` / `lean_after` mode schedule |
-| `backlog.mjs` | validates the dependency graph, waves, ready list; `--status` writes the status report, traceability matrix and dependency graph docs |
-| `render-docs.mjs` | `docs/*.md` → branded HTML (artifact-ready) + PDF, plus an index hub |
-| `next.mjs` | ready tasks (minus in-flight ones) with the exact dispatch: agent, model, isolation, prompt |
-| `review-brief.mjs` | targeted review prompt for a task branch: files, ACs, risk points, verify command, reviewer model |
-| `merge.mjs` | safe merge of a task branch: overlap check, lock retries, Done + task-file commit, worktree/branch cleanup (`--dry-run`) |
 | `changes.mjs` | CHANGE inbox `backlog/changes.md`: add / list by owner (one batched run each) / done |
-| `runs.mjs` | run log `.devteam/runs.json` for resuming agents after crashes and usage limits |
-| `lib.mjs` | shared helpers (Backlog.md parsing, git, CLAUDE.md fields, mode schedule); not a CLI |
+| `runs.mjs` | run log `.devteam/runs.json` for resuming agents; `cost` = token use by agent, model, task |
+| `render-docs.mjs` | `docs/*.md` → branded HTML (artifact-ready) + PDF, plus an index hub |
+| `lib.mjs` | shared helpers (Backlog.md parsing, git, CLAUDE.md fields, profiles, risk, knowledge staleness); not a CLI |
+
+Profiles live in `profiles/*.json`. Add a stack by adding a profile, an area slice (`docs/tech/<area>.md`) and optionally a skill pack. No new agent is needed unless the workflow itself differs.
 
 ## Customize
 
-Edit the agents, the playbook, the templates or the scripts. Bump `version` in `plugin.json`, push, then run `claude plugin marketplace update primzy-devteam` on each machine.
+Edit the agents, the playbook (`SKILL.md` + `reference/`), the profiles, the templates or the scripts. Bump `version` in `plugin.json`, push, then run `claude plugin marketplace update primzy-devteam` on each machine.

@@ -1,0 +1,17 @@
+{
+  "description": "Web application (React/Vue/Next/Express/…): logged-in product, API contracts, data, migrations. No SEO/legal/redirect work unless public pages exist.",
+  "packs": ["devteam-core", "devteam-web"],
+  "agents": ["product-manager", "design-lead", "ui-designer", "tech-lead", "frontend-dev", "backend-dev", "qa", "knowledge-agent"],
+  "kinds": { "design": "ui-designer", "fe": "frontend-dev", "be": "backend-dev", "tech": "tech-lead", "qa": "qa" },
+  "skip": ["discovery-site-audit", "redirects", "seo", "legal-pages", "content-strategist", "images"],
+  "skills": {
+    "design-lead": ["ui-ux-pro-max", "design-system"],
+    "ui-designer": ["frontend-design", "ui-styling"],
+    "frontend-dev": ["ponytail", "modern-web-guidance"],
+    "backend-dev": ["ponytail", "migration"],
+    "tech-lead": ["ponytail", "ponytail-review", "caveman-review", "security-review"],
+    "qa": ["webapp-testing"],
+    "kind:bug": ["investigate-first", "surgical-patch"]
+  },
+  "verify": "npm run verify (lint, types, unit, integration/contract, e2e for critical journeys)"
+}

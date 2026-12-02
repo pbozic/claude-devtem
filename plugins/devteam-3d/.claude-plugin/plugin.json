@@ -1,0 +1,6 @@
+{
+  "name": "devteam-3d",
+  "version": "1.0.0",
+  "description": "3D skills (blender profile): blender-bpy (headless Blender scripting, budgets, checks, renders).",
+  "author": { "name": "Primož Božič" }
+}

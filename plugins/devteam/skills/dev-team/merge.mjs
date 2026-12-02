@@ -13,9 +13,12 @@
 //    "verify: PASS" or "verify: FAIL (main is red: ...)" with the last ~15 output lines and exits 1 on FAIL.
 //    Never reverts: a FAIL writes .devteam/red.json, which blocks further merges until `merge.mjs <root> --recheck` passes.
 // Prints a summary. --dry-run runs the checks and prints the plan (incl. the verify command); it changes nothing.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Human ownership: a risk:high task needs docs/briefs/<task-id>.md (on the branch or the base) before it merges
+// (--no-brief overrides, and is recorded). Step 3 also appends "Accepted: <git user> <date> merge=<sha> brief=<path>"
+// to the task file. Afterwards it lists docs/code/ knowledge sections made stale by the merge.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { branchName, devteam, git, help, lines, loadBacklog, sh, verifyCommand, worktrees } from "./lib.mjs";
+import { branchName, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -92,13 +95,21 @@ for (let i = 0; staged.length && !dry && i < 6; i++) {
 if (staged.length) fail(`staged changes in the base checkout (git merge needs a clean index):\n  ${staged.join("\n  ")}\ncommit or unstage them first`);
 const wt = worktrees(root).find((w) => w.branch === branch);
 const msg = `Merge ${t.id}: ${t.title}`;
+// Brief: required for risk:high (the human must be able to explain the change before it lands).
+const briefRel = `docs/briefs/${t.id}.md`;
+const hasBrief = existsSync(join(root, briefRel)) || git(root, "cat-file", "-e", `${branch}:${briefRel}`).ok || (wt && existsSync(join(wt.path, briefRel)));
+const risk = riskOf(t);
+if (risk === "high" && !hasBrief && !args.includes("--no-brief"))
+  fail(`${t.id} is risk:high and has no ${briefRel}. Run brief.mjs ${rootArg} ${t.id} and the knowledge agent, review it with the user, or pass --no-brief (recorded).`);
+const user = git(root, "config", "user.name").out || "unknown";
+const accepted = `Accepted: ${user} ${new Date().toISOString().slice(0, 16).replace("T", " ")} risk=${risk} brief=${hasBrief ? briefRel : args.includes("--no-brief") ? "skipped(--no-brief)" : "-"}`;
 const vcmd = verifyCommand(root);
 const taskRel =(file) => relative(root, file).replace(/\\/g, "/");
 
 if (dry) {
   console.log(`dry-run, nothing changed. checks ok: on ${base}, ${changed.length} changed file(s), none uncommitted here (${dirty.size} unrelated dirty)`);
   console.log(`would merge   git merge --no-ff -m "${msg}" ${branch}`);
-  console.log(`would mark    backlog task edit ${t.id} -s Done; commit only ${taskRel(t.file)}`);
+  console.log(`would mark    backlog task edit ${t.id} -s Done; append "${accepted}"; commit only ${taskRel(t.file)}`);
   console.log(`would clean   ${wt ? `${wt.locked ? "unlock + " : ""}remove worktree ${wt.path}; ` : "no worktree; "}git branch -d ${branch}`);
   console.log(`would verify  ${noVerify ? "skipped (--no-verify)" : vcmd ?? "no verify/test script found, skipped"}`);
   process.exit(0);
@@ -153,6 +164,7 @@ const ed = sh("backlog", ["task", "edit", t.id, "-s", "Done"], { cwd: root });
 let task = `${t.id} NOT marked Done: ${one(ed.err || ed.out)}`;
 if (ed.ok) {
   const after = taskRel(loadBacklog(root).find(t.id)?.file ?? before);
+  appendFileSync(join(root, after), `\n${accepted} merge=${mergeSha}\n`);
   const paths = [...new Set([before, after])];
   if (!git(root, "status", "--porcelain", "--", ...paths).out) task = `${t.id} Done (task file unchanged or already committed)`;
   else {
@@ -180,6 +192,9 @@ clean.push(del.ok ? `branch ${branch} deleted` : `branch kept (${one(del.err)})`
 console.log(`merged   ${branch} → ${base} as ${mergeSha} (${changed.length} files)`);
 console.log(`task     ${task}`);
 console.log(`cleanup  ${clean.join("; ")}`);
+const stale = staleKnowledge(root);
+if (stale.length)
+  console.log(`knowledge ${stale.length} stale section(s): ${stale.slice(0, 4).map((s) => `${s.doc}§${s.section}`).join(", ")}${stale.length > 4 ? ", …" : ""} (knowledge.mjs ${rootArg} for the refresh dispatch)`);
 
 // 5. Verify the base. Red stays red: report it, never revert.
 // Rebases replay commits without the pre-commit hook, so conflict-resolved files can land unformatted and turn the

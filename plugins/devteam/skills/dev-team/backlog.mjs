@@ -6,13 +6,13 @@
 //
 // Conventions on top of Backlog.md fields (labels/references/body survive Backlog.md edits; custom frontmatter does not):
 //   assignee  @<agent>                      owner
-//   labels    story | design | image | fe | be | tech | qa | bug    kind
-//             est:XS|S|M|L   req:FR-001   qa:pass|qa:fail   no-design
+//   labels    story | design | image | fe | be | app | 3d | tech | qa | bug    kind
+//             est:XS|S|M|L   risk:low|med|high   req:FR-001   qa:pass|qa:fail   no-design   trivial   plan:ok
 //   dependencies, parent_task_id, milestone, priority, references (= read pack, max 4)
-//   body      "## Packet" section with lines "Unblocks on: …" and "Branch: …"
-import { writeFileSync } from "node:fs";
+//   body      "## Packet" section with lines "Unblocks on: …", "Branch: …", "Tour: …"; merge.mjs appends "Accepted: …"
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { analyze, help, loadBacklog } from "./lib.mjs";
+import { analyze, help, loadBacklog, riskOf } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -53,11 +53,20 @@ if (args.includes("--status")) {
     return `| ${m} | ${ts.filter((t) => t.status === "done").length}/${ts.length} | ${est} d | ${left} d |`;
   });
   const list = (arr, f) => arr.map(f).join("\n") || "- none";
+  // A brief's TL;DR (first non-comment line under "## TL;DR"), so low-risk reviews can be batched here.
+  const tldr = (t) => {
+    const f = join(root, "docs", "briefs", `${t.id}.md`);
+    if (!existsSync(f)) return "";
+    const sec = (readFileSync(f, "utf8").split(/^## TL;DR\s*$/m)[1] ?? "").split(/^## /m)[0];
+    const line = sec.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("<!--"));
+    return line ? `: ${line}` : ` (brief: docs/briefs/${t.id}.md)`;
+  };
   writeFileSync(
     join(root, "docs", "90-status-report.md"),
     fm("DOC-90", "Status Report", "Project Lead") +
       `# Progress by milestone\n\n| Milestone | Tasks done | Estimate | Remaining |\n|---|---|---|---|\n${rowsM.join("\n")}\n\n` +
-      `# In progress\n\n${list(work.filter((t) => ["in-progress", "review"].includes(t.status)), (t) => `- ${t.id} ${t.title} (@${t.owner}, ${t.status})`)}\n\n` +
+      `# In progress\n\n${list(work.filter((t) => t.status === "in-progress"), (t) => `- ${t.id} ${t.title} (@${t.owner}, risk ${riskOf(t)})`)}\n\n` +
+      `# Awaiting your review\n\n${list(work.filter((t) => t.status === "review"), (t) => `- ${t.id} ${t.title} (risk ${riskOf(t)})${tldr(t)}`)}\n\n` +
       `# Ready to start\n\n${list(ready, (id) => `- ${id} ${byId.get(id).title} (@${byId.get(id).owner})`)}\n\n` +
       `# Waiting on dependencies\n\n${list(work.filter((t) => t.blocked_by.some((b) => !done(b))), (t) => `- ${t.id} ${t.title}: waits for ${t.unblocks_on ?? t.blocked_by.join(", ")}`)}\n\n` +
       `# Critical path\n\n${waves.length} remaining wave(s) of dependent work.\n\n# Decisions needed\n\n<!-- Project lead fills in before publishing. -->\n- …\n`,

@@ -60,6 +60,13 @@ GDPR: data inventory, lawful basis, retention, consent before non-essential cook
 - [ ] No unrelated changes; docs updated where needed
 - [ ] PR has description, screenshots (UI) and ticket link
 - [ ] No known critical or high issues
+- [ ] Risk tier set (`risk:low|med|high`); high risk had an approved plan, negative/authorization/failure tests and a review
+- [ ] Checks recorded as `command → exit code`; nothing skipped silently; no test weakened to pass
+- [ ] Scope within ~400 changed lines / 8 files, or the reason is stated
+- [ ] Semantic brief (`docs/briefs/<task>.md`) for med/high risk; the owner can explain purpose, entry point, data flow, invariants, failure behavior and where to debug
+- [ ] Affected knowledge docs (`docs/code/`) refreshed (`knowledge.mjs` shows none stale)
+- [ ] Rollback considered for migrations and data changes
+- [ ] Human acceptance recorded before merge (`Accepted:` line, written by merge.mjs)
 
 # Change log
 

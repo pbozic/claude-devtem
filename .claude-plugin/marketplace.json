@@ -1,17 +1,17 @@
 {
   "name": "primzy-devteam",
   "owner": { "name": "Primož Božič" },
-  "description": "Primož's Claude Code dev team: role subagents, orchestration playbook and supporting skills.",
+  "description": "Primož's Claude Code dev team: role subagents, orchestration playbook and supporting skill packs per project type.",
   "plugins": [
     {
       "name": "devteam",
       "source": "./plugins/devteam",
-      "description": "Professional studio workflow: 10 role subagents, dev-team playbook, branded docs (HTML/PDF/artifacts), Backlog.md tracker, quality gates."
+      "description": "Studio workflow for any project type: 13 role subagents (incl. knowledge agent, engineer, 3d-artist), dev-team playbook, project profiles, risk tiers, semantic briefs, Backlog.md tracker, quality gates."
     },
-    {
-      "name": "devteam-skills",
-      "source": "./plugins/devteam-skills",
-      "description": "Design and engineering skills the dev team uses. Install on machines that don't already have them."
-    }
+    { "name": "devteam-core", "source": "./plugins/devteam-core", "description": "Core engineering skills for every profile (ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop)." },
+    { "name": "devteam-web", "source": "./plugins/devteam-web", "description": "Web design and frontend skills (site, webapp profiles)." },
+    { "name": "devteam-brand", "source": "./plugins/devteam-brand", "description": "Brand and marketing imagery skills (site profile)." },
+    { "name": "devteam-mobile", "source": "./plugins/devteam-mobile", "description": "iOS/SwiftUI and mobile imagery skills (ios profile)." },
+    { "name": "devteam-3d", "source": "./plugins/devteam-3d", "description": "Blender/bpy skills (blender profile)." }
   ]
 }

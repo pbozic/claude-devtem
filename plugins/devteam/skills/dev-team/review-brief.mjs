@@ -7,10 +7,12 @@
 // worktree, for review mode), the task's acceptance criteria, 3–6 risk points from labels and paths,
 // the one verify command (package.json "verify" script, else CLAUDE.md "Run/preview", else "test"),
 // and the rules. Reviewer: design-lead for design/image tasks, else tech-lead. Model: sonnet for est:XS/S
-// or config-only changes, the default model for M/L or when a risk path is hit.
+// or config-only changes, the default model for M/L, risk:high, or when a risk path is hit.
+// Also flags: scope over ~400 changed lines or 8 files (lockfiles, generated and binary files excluded),
+// removed assertions in test files (possible weakened tests), and a risk label lower than the paths suggest.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { branchName, devteam, git, help, lines, loadBacklog, worktrees } from "./lib.mjs";
+import { RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const [rootArg, id, branchArg] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -60,12 +62,26 @@ const RISKS = [
   [/upload|storage|bucket|multipart|photo|avatar/i, "uploads: type and size checked server-side; EXIF/GPS stripped; bucket not publicly writable; server-chosen file names"],
 ];
 const risks = RISKS.filter(([re]) => re.test(code)).map(([, s]) => s);
-const riskHit = risks.length > 0;
+const tier = riskOf(t);
+const pathTier = suggestRisk(code);
+const riskHit = risks.length > 0 || tier === "high";
+if (tier === "high") risks.unshift("high risk: negative and authorization/failure tests exist for the changed behavior; invariants hold under concurrent requests and dependency failure");
 const CONFIG = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.gitignore|\.editorconfig|\.[\w-]+rc(\.\w+)?|[\w.-]+\.config\.[cm]?[jt]s|tsconfig[\w.-]*\.json|turbo\.json)$|^\.github\/|\.(ya?ml|toml|md)$/i;
 const configOnly = paths.every((f) => CONFIG.test(f));
 if (paths.some((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/.test(f)))
   risks.push("dependencies: each added package is justified (ADR/allowlist) and duplicates nothing already there; lockfile matches");
 const tests = paths.filter((f) => /\.(test|spec)\.\w+$|(^|\/)(__tests__|tests?|e2e)\//i.test(f));
+// Weakened tests: assertion lines removed from existing test files (committed diff only).
+const ASSERT = /\b(expect|assert\w*|should|toBe|toEqual|toThrow|toMatch|XCTAssert\w*|pytest\.raises)\b/;
+const weakened = onBase
+  ? []
+  : tests.filter((f) => lines(git(root, "diff", `${base}...${branch}`, "--", f).out).some((l) => l.startsWith("-") && !l.startsWith("---") && ASSERT.test(l)));
+if (weakened.length) risks.unshift(`weakened tests? assertions removed in ${weakened.join(", ")}: each removal is justified by changed behavior, not to get green`);
+// Scope threshold (behavioral files only).
+const GEN = /^(backlog|docs\/briefs)\/|(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|Cargo\.lock|Podfile\.lock|composer\.lock)$|(^|\/)(dist|build|generated|__generated__|vendor)\/|\.(min\.js|map|snap)$/i;
+const behavioral = [...files].filter(([f, st]) => !GEN.test(f) && /^\+\d/.test(st));
+const changedLines = behavioral.reduce((n, [, st]) => n + st.match(/\d+/g).slice(0, 2).reduce((a, b) => a + Number(b), 0), 0);
+const oversize = changedLines > 400 || behavioral.length > 8;
 if (visual) {
   risks.push("visual: matches the page slice and system.md; real copy verbatim from the content slice; every listed state shown");
   risks.push("budget: ≤10 frames unless est:L; DOM/script checks (overflow, ≥44px targets, contrast) over screenshots, ≤2 screenshots");
@@ -97,7 +113,9 @@ const shown = [...files].slice(0, 40).map(([f, s]) => `- ${f} (${s})`);
 if (files.size > 40) shown.push(`- … ${files.size - 40} more (git diff --stat)`);
 
 console.log(`# reviewer: devteam:${reviewer}, model ${model} (${why}); paste everything below as the prompt`);
-console.log(`Review ${t.id} "${t.title}" (${t.kind}, est:${t.estimate ?? "?"}). Project root ${root}.`);
+console.log(`Review ${t.id} "${t.title}" (${t.kind}, est:${t.estimate ?? "?"}, risk:${tier}${t.risk ? "" : " suggested"}). Project root ${root}.`);
+if (TIERS.indexOf(pathTier) > TIERS.indexOf(tier)) console.log(`Risk mismatch: labelled ${tier}, changed paths suggest ${pathTier}. Review at ${pathTier}; say so in your verdict.`);
+if (oversize) console.log(`Scope: ${changedLines} changed lines in ${behavioral.length} behavioral files (threshold ~400 / 8). Check the size is justified, or list a logical split.`);
 if (onBase) {
   console.log(`Committed straight on ${base} (no worktree): ${own.join(" ")}. Ignore uncommitted files in the checkout (other agents' work).`);
   console.log(`Diff: git -C "${root}" show ${own.join(" ")}`);
@@ -110,4 +128,4 @@ console.log(`Acceptance criteria:\n${t.acs.map((a, i) => `${i + 1}. ${a}`).join(
 console.log(`Risk points:\n${risks.slice(0, 6).map((r, i) => `${i + 1}. ${r}`).join("\n")}`);
 if (t.read.length) console.log(`Named files (the contract/slices it implements): ${t.read.join(", ")}`);
 console.log(`Verify once${wt ? " in the worktree" : ""}: ${verify}`);
-console.log(`${visual ? "Visual review only: compare with the page slice and system.md. " : ""}Rules: read only the diff and named files; no repo exploration; reply APPROVE or a numbered fix list ≤15 lines. One finding per line: file:line, problem, fix.`);
+console.log(`${visual ? "Visual review only: compare with the page slice and system.md. " : ""}Rules: read only the diff and named files; no repo exploration; judge the diff itself, not the implementer's report. Reply APPROVE or a numbered fix list ≤15 lines. One finding per line: file:line, problem, fix. Last line: VERIFY: <command> → exit <code> (or "not run: why").`);

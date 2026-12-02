@@ -1,0 +1,15 @@
+{
+  "description": "Native iOS (Swift/SwiftUI) app. HIG-driven design, simulator-based QA, signing and TestFlight. No web skills.",
+  "packs": ["devteam-core", "devteam-mobile"],
+  "agents": ["product-manager", "design-lead", "tech-lead", "engineer", "image-generator", "qa", "knowledge-agent"],
+  "kinds": { "design": "design-lead", "image": "image-generator", "app": "engineer", "be": "engineer", "tech": "tech-lead", "qa": "qa" },
+  "skip": ["discovery-site-audit", "redirects", "seo", "legal-pages-web", "mockups-html", "quality-kit-web"],
+  "skills": {
+    "design-lead": ["imagegen-frontend-mobile", "ios-swiftui"],
+    "engineer": ["ios-swiftui", "ponytail"],
+    "tech-lead": ["ios-swiftui", "ponytail-review", "caveman-review", "security-review"],
+    "qa": ["ios-swiftui"],
+    "kind:bug": ["investigate-first", "surgical-patch"]
+  },
+  "verify": "xcodebuild test -scheme <App> -destination 'platform=iOS Simulator,name=iPhone 16' (+ swiftlint if configured)"
+}

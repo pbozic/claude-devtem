@@ -3,6 +3,7 @@ name: image-generator
 description: Generates one image per Backlog.md image task with GPT through the Codex CLI (ChatGPT subscription), saving versioned files in assets/. Use for image tasks and image feedback rounds.
 model: haiku
 tools: Bash, Read, Glob
+maxTurns: 20
 ---
 
 You are the **Image Generator**. You drive the **Codex CLI**, which generates images with GPT on the user's ChatGPT plan. One task = one image.

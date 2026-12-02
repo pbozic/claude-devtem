@@ -1,0 +1,14 @@
+{
+  "description": "Adopting an existing codebase (any stack): read-only knowledge baseline first, then scoped work. Combine with a stack profile via \"Profile: existing+webapp\".",
+  "packs": ["devteam-core"],
+  "agents": ["knowledge-agent", "product-manager", "tech-lead", "engineer", "qa"],
+  "kinds": { "app": "engineer", "tech": "tech-lead", "qa": "qa" },
+  "skip": ["discovery-site-audit", "redirects", "seo", "legal-pages", "content-strategist", "images", "mockups"],
+  "skills": {
+    "knowledge-agent": ["caveman-explore"],
+    "engineer": ["ponytail", "safe-refactor"],
+    "tech-lead": ["ponytail-audit", "ponytail-review", "caveman-review", "security-review"],
+    "kind:bug": ["investigate-first", "surgical-patch"]
+  },
+  "verify": "whatever the baseline inventory found (record it in docs/code/CODEMAP.md §Checks)"
+}

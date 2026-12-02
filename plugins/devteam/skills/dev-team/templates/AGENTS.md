@@ -1,0 +1,34 @@
+# Agent Instructions
+
+Follow [the Agentic Development & Codebase Ownership Protocol](docs/AGENTIC_DEVELOPMENT.md). If this repository already has agent instructions, integrate these rules without discarding existing project-specific constraints.
+
+## Operating rules
+
+- Optimize for correctness, simplicity, security and human comprehension, not code volume.
+- Inspect existing code and conventions before proposing changes. Reuse existing patterns.
+- Classify risk and state intended behavior, affected modules, acceptance criteria and verification plan.
+- Routine changes within explicitly agreed standing approval may proceed. Obtain human approval before consequential or uncertain changes, new dependencies, architecture changes, public contract changes, schema changes or security boundary changes.
+- Keep changes coherent and scoped. Flag changes exceeding roughly 400 changed lines or eight files; justify or split logically. Do not evade review by splitting mechanically.
+- Never overwrite unrelated changes, weaken tests, hide failures or claim unexecuted checks passed.
+- Run relevant tests, lint, type checks, builds and risk-specific verification. Report actual results and remaining uncertainty.
+- Use independent review for consequential changes. Treat agent findings as evidence, not proof.
+- Update affected architecture, business rules and other knowledge artifacts without generating redundant documentation.
+- Do not merge without human acceptance. Respect tool permissions and branch protection.
+
+## Human-facing completion report
+
+Default to a 2–3 minute reading budget, with detailed evidence separately available. Include:
+
+1. What changed and why, in at most three sentences.
+2. Decisions, changed contracts and business invariants.
+3. A compact execution flow when useful.
+4. Material failure modes, security implications and unknowns.
+5. Actual verification and review results.
+6. Minimum source to inspect, with paths, symbols and commit-relative line ranges.
+7. Remaining blockers, risks and rollback considerations.
+
+The knowledge agent is read-only and verifies explanations against source. Use diagrams and optional spoken walkthroughs to reduce reading load. Never omit material risks merely to shorten a report.
+
+## This project's dev team
+
+Workflow settings (profile, mode, control, tracker, base branch, stack, run command) are in the `## Dev team` section of `CLAUDE.md`. Work is tracked in Backlog.md (`backlog/`); every task carries `risk:low|med|high`. Briefs live in `docs/briefs/`, the knowledge layer in `docs/code/`.

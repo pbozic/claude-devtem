@@ -1,0 +1,18 @@
+{
+  "description": "Marketing/brochure website or CMS site (the original studio flow): discovery audit, SEO, legal pages, mockups, content.",
+  "packs": ["devteam-core", "devteam-web", "devteam-brand"],
+  "agents": ["discovery-analyst", "product-manager", "design-lead", "ui-designer", "image-generator", "content-strategist", "tech-lead", "frontend-dev", "backend-dev", "qa", "knowledge-agent"],
+  "kinds": { "design": "ui-designer", "image": "image-generator", "fe": "frontend-dev", "be": "backend-dev", "tech": "tech-lead", "qa": "qa" },
+  "skip": [],
+  "skills": {
+    "design-lead": ["design-taste-frontend", "ui-ux-pro-max", "design-system", "brand"],
+    "ui-designer": ["frontend-design", "ui-styling"],
+    "content-strategist": ["brand"],
+    "frontend-dev": ["ponytail", "modern-web-guidance"],
+    "backend-dev": ["ponytail"],
+    "tech-lead": ["ponytail", "ponytail-review", "caveman-review", "security-review"],
+    "qa": ["webapp-testing"],
+    "kind:bug": ["investigate-first", "surgical-patch"]
+  },
+  "verify": "npm run verify (lint, types, unit, e2e) + npm run quality (Lighthouse, html-validate, links)"
+}

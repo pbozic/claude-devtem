@@ -1,8 +1,6 @@
 {
-    "name":  "devteam",
-    "version":  "2.2.0",
-    "description":  "Professional studio workflow: 10 role subagents, dev-team playbook, branded docs (HTML/PDF/artifacts), Backlog.md tracker, quality gates.",
-    "author":  {
-                   "name":  "PrimoÃƒâ€¦Ã‚Â¾ BoÃƒâ€¦Ã‚Â¾iÃƒâ€žÃ‚Â"
-               }
+  "name": "devteam",
+  "version": "2.3.0",
+  "description": "Studio workflow for any project type: 13 role subagents, dev-team playbook, project profiles, risk tiers, semantic briefs and knowledge layer, Backlog.md tracker, quality gates.",
+  "author": { "name": "Primož Božič" }
 }

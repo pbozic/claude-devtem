@@ -1,0 +1,6 @@
+{
+  "name": "devteam-core",
+  "version": "1.0.0",
+  "description": "Core engineering skills for every profile: ponytail (simplest solution), caveman (terse output and reviews), lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop.",
+  "author": { "name": "Primož Božič" }
+}

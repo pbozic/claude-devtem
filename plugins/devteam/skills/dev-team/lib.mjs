@@ -1,7 +1,8 @@
 // Shared helpers for the dev-team scripts (Node ESM, no dependencies). Not a CLI.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 // --help / -h: print the calling script's header comment and exit.
@@ -48,8 +49,58 @@ export function devteam(root) {
   const o = {};
   for (const m of sec.matchAll(/^- ([^:\n]+):[^\S\n]*(.*?)\s*$/gm)) o[m[1].trim().toLowerCase()] = m[2];
   const word = (v, d) => (v || d).split(/[\s|]/)[0];
-  return { ...o, base: word(o["base branch"], "main"), mode: word(o.mode, "lean"), control: word(o.control, "auto"), run: o["run/preview"] ?? "" };
+  return {
+    ...o,
+    base: word(o["base branch"], "main"),
+    mode: word(o.mode, "lean"),
+    control: word(o.control, "auto"),
+    profile: word(o.profile, "site"),
+    run: o["run/preview"] ?? "",
+  };
 }
+
+// Project profiles (<skill>/profiles/<name>.json): agents, phases, skills per agent/kind, skill packs, verify hint.
+export const skillDir = dirname(fileURLToPath(import.meta.url));
+export const profilesDir = join(skillDir, "profiles");
+export const listProfiles = () => readdirSync(profilesDir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+// "existing+webapp" merges profiles left to right: lists are unioned, skills unioned per key, scalars from the last.
+export function loadProfile(name = "site") {
+  const uniq = (a, b) => [...new Set([...(a ?? []), ...(b ?? [])])];
+  return name.split("+").reduce(
+    (acc, n) => {
+      const f = join(profilesDir, `${n}.json`);
+      if (!existsSync(f)) throw new Error(`unknown profile "${n}" (have: ${listProfiles().join(", ")})`);
+      const p = JSON.parse(readFileSync(f, "utf8"));
+      const skills = { ...acc.skills };
+      for (const [k, v] of Object.entries(p.skills ?? {})) skills[k] = uniq(skills[k], v);
+      return {
+        ...acc,
+        ...p,
+        name,
+        packs: uniq(acc.packs, p.packs),
+        agents: uniq(acc.agents, p.agents),
+        kinds: { ...acc.kinds, ...p.kinds },
+        skip: acc.skip ? acc.skip.filter((s) => (p.skip ?? []).includes(s)) : p.skip ?? [],
+        skills,
+      };
+    },
+    { skills: {} },
+  );
+}
+// Skills an agent may use for a task: profile.skills[agent] + profile.skills[kind], deduped. [] = none.
+export function skillsFor(profile, agent, kind) {
+  const s = profile.skills ?? {};
+  return [...new Set([...(s[agent] ?? []), ...(s[`kind:${kind}`] ?? [])])];
+}
+
+// Risk: a task's risk:low|med|high label, and what its text/paths suggest. A small diff can be high risk.
+export const RISK_HIGH = /auth|login|session|jwt|oauth|password|permission|\broles?\b|payment|stripe|checkout|billing|invoice|schema|migration|prisma|\.sql\b|\.env|secret|credential|security|\brls\b|polic(y|ies)|privacy|gdpr|\bpii\b|upload|concurren|race condition|crypto|(access|refresh|csrf|bearer|api)[ _-]?(token|key)/i;
+export const RISK_MED = /\bapi\b|endpoint|route|\bforms?\b|state|store|cache|integration|webhook|e-?mail|queue|cron|\bsync|import|export|search|i18n/i;
+export const RISKS = ["low", "med", "high"];
+export function suggestRisk(text) {
+  return RISK_HIGH.test(text) ? "high" : RISK_MED.test(text) ? "med" : "low";
+}
+export const riskOf = (t) => t.risk || suggestRisk([t.title, ...t.labels, ...t.read].join(" "));
 
 // Minimal YAML subset used by Backlog.md: scalars, inline [] and block lists, folded/literal (>- |) scalars.
 export function frontmatter(text) {
@@ -82,7 +133,7 @@ export function frontmatter(text) {
 }
 
 const STATUS = { "to do": "todo", "in progress": "in-progress", "in review": "review", done: "done", backlog: "backlog", draft: "backlog" };
-export const KINDS = ["story", "design", "image", "fe", "be", "tech", "qa", "bug"];
+export const KINDS = ["story", "design", "image", "fe", "be", "app", "3d", "tech", "qa", "bug"];
 
 // Tasks of a Backlog.md tracker (backlog/tasks + backlog/completed), or null when there is none.
 export function loadBacklog(root) {
@@ -114,6 +165,7 @@ export function loadBacklog(root) {
       kind: KINDS.find((k) => labels.includes(k)) ?? "",
       labels,
       estimate: label("est:"),
+      risk: RISKS.includes(label("risk:")) ? label("risk:") : "",
       reqs: labels.filter((l) => l.startsWith("req:")).map((l) => l.slice(4)),
       qa: label("qa:"),
       blocked_by: [o.dependencies ?? []].flat(),
@@ -123,6 +175,7 @@ export function loadBacklog(root) {
       read: [o.references ?? []].flat(),
       unblocks_on: packet("Unblocks on"),
       branch: packet("Branch"),
+      tour: packet("Tour"),
       ac: (body.match(/<!-- AC:BEGIN -->([\s\S]*?)<!-- AC:END -->/)?.[1].match(/^- \[/gm) ?? []).length,
       acs,
     };
@@ -153,6 +206,10 @@ export function analyze({ tickets, byId, done, isWork }) {
       if (t.blocked_by.length && !t.unblocks_on) warnings.push(`${t.id}: dependency without "Unblocks on:" in ## Packet`);
       if (!t.estimate) warnings.push(`${t.id}: no est:XS|S|M|L label`);
       if (t.estimate === "L") warnings.push(`${t.id}: est:L, consider splitting`);
+      const hint = suggestRisk([t.title, ...t.labels, ...t.read].join(" "));
+      if (!t.risk) warnings.push(`${t.id}: no risk:low|med|high label (text suggests risk:${hint})`);
+      else if (RISKS.indexOf(hint) > RISKS.indexOf(t.risk)) warnings.push(`${t.id}: risk:${t.risk} but its text suggests risk:${hint}; escalate or confirm`);
+      if (t.risk === "high" && t.labels.includes("trivial")) errors.push(`${t.id}: risk:high cannot be trivial`);
     }
     if (t.kind === "fe" && !t.labels.includes("no-design") && !t.blocked_by.some((b) => ["design", "image"].includes(byId.get(b)?.kind)))
       warnings.push(`${t.id}: FE task does not depend on a design task (label no-design if intended)`);
@@ -219,4 +276,33 @@ export function modeNow(p, now = new Date()) {
 // Run log (<root>/.devteam/runs.json, written by runs.mjs). Open = still to finish or resume.
 export const runsFile = (root) => join(root, ".devteam", "runs.json");
 export const OPEN = ["running", "limit"];
+// Awaiting the human: tasks In Review (implementer done, not merged). The unreviewed backlog cap counts these.
+export const REVIEW_CAP = { lean: 3, full: 6 };
+
+// Living knowledge layer (docs/code/*.md). A doc's frontmatter "baseline: <sha>"; a section is stale when a
+// path it cites (`path` or `path:line`) changed in baseline..HEAD. Stateless: derived from git every time.
+export function staleKnowledge(root) {
+  const dir = join(root, "docs", "code");
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".md"))) {
+    const text = readFileSync(join(dir, f), "utf8");
+    const base = frontmatter(text).o.baseline;
+    if (!base || base === "-") {
+      out.push({ doc: f, section: "*", paths: [], why: "no baseline sha" });
+      continue;
+    }
+    const changed = new Set(lines(git(root, "diff", "--name-only", `${base}..HEAD`).out));
+    if (!changed.size) continue;
+    for (const sec of text.split(/^(?=#{2,3} )/m)) {
+      const head = sec.match(/^#{2,3} (.+)$/m)?.[1]?.trim();
+      if (!head) continue;
+      const cited = [...sec.matchAll(/`([\w./@-]+\.[\w]+)(?::\d+(?:-\d+)?)?`/g)].map((m) => m[1]);
+      const hit = [...new Set(cited.filter((p) => changed.has(p)))];
+      if (hit.length) out.push({ doc: f, section: head, paths: hit, why: `changed since ${base.slice(0, 8)}` });
+    }
+  }
+  return out;
+}
+
 export const loadRuns = (root) => (existsSync(runsFile(root)) ? JSON.parse(readFileSync(runsFile(root), "utf8")).runs ?? [] : []);
