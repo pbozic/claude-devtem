@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentType, rulesFor, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
+import { agentType, decisionsFor, rulesFor, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -86,6 +86,8 @@ function dispatch(t, m) {
   p += ` Skills: ${skills.join(", ") || "none"}. Kit: ${skill}.`;
   const rules = rulesFor(root, t.owner);
   if (rules) p += ` Project rules: ${rules.replace(/"/g, "'")}`;
+  const linked = decisionsFor(root, [], t.id);
+  if (linked.length) p += ` Decisions: ${linked.map((d) => d.id).join(", ")}.`;
   if (PLANNERS.includes(t.owner)) p += ` Validator: ${join(skill, "backlog.mjs")}. Profile: ${profile.name}.`;
   const o = [`subagent_type: "${agentType(root, t.owner)}"`];
   if (m) o.push(`model: "${m}"`);

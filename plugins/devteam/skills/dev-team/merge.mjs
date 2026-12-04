@@ -15,11 +15,11 @@
 // Prints a summary. --dry-run runs the checks and prints the plan (incl. the verify command); it changes nothing.
 // Human ownership: a risk:high task needs docs/briefs/<task-id>.md (on the branch or the base) before it merges
 // (--no-brief overrides, and is recorded). Step 3 also appends "Accepted: <git user> <date> merge=<sha> brief=<path>"
-// to the task file. Review panel: when review-brief.mjs planned lenses for the task (.devteam/reviews/<id>/), every
+// to the task file, and accepts the decision records (docs/decisions/) the branch proposed (--keep-proposed skips). Review panel: when review-brief.mjs planned lenses for the task (.devteam/reviews/<id>/), every
 // lens must be APPROVE; risk:high needs a panel at all (--no-review overrides, recorded). Afterwards it lists docs/code/ knowledge sections made stale by the merge.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { branchName, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
+import { branchName, decisions, supersedeOld, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -172,8 +172,18 @@ const ed = sh("backlog", ["task", "edit", t.id, "-s", "Done"], { cwd: root });
 let task = `${t.id} NOT marked Done: ${one(ed.err || ed.out)}`;
 if (ed.ok) {
   const after = taskRel(loadBacklog(root).find(t.id)?.file ?? before);
-  appendFileSync(join(root, after), `\n${accepted} merge=${mergeSha}\n`);
-  const paths = [...new Set([before, after])];
+  // Decision records the branch proposed are decided by this merge (the user's OK): accepted, same commit.
+  const allAdr = decisions(root);
+  const adrs = args.includes("--keep-proposed") ? [] : allAdr.filter((d) => d.status === "proposed" && changed.includes(d.rel));
+  const retired = [];
+  for (const d of adrs) {
+    let s = readFileSync(d.file, "utf8");
+    s = s.replace(/^status:.*$/m, "status: accepted").replace(/^deciders:.*$/m, `deciders: ${user}`).replace(/^date:.*$/m, `date: ${new Date().toISOString().slice(0, 10)}`);
+    writeFileSync(d.file, s);
+    for (const id of supersedeOld(d, allAdr)) retired.push(allAdr.find((x) => x.id === id).rel);
+  }
+  appendFileSync(join(root, after), `\n${accepted} merge=${mergeSha}${adrs.length ? ` decisions=${adrs.map((d) => d.id).join("+")}` : ""}\n`);
+  const paths = [...new Set([before, after, ...adrs.map((d) => d.rel), ...retired])];
   if (!git(root, "status", "--porcelain", "--", ...paths).out) task = `${t.id} Done (task file unchanged or already committed)`;
   else {
     retry(() => git(root, "add", "--", ...paths), "add");

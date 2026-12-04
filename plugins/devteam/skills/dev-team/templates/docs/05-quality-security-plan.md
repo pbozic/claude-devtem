@@ -42,7 +42,7 @@ approvals:
 - **Secrets:** env or secret manager only; never committed or logged; rotatable.
 - **Headers:** CSP, HSTS, X-Content-Type-Options, Referrer-Policy, frame-ancestors.
 - **Rate limiting / anti-spam:** forms and auth endpoints.
-- **Dependencies:** pinned, audited, minimal (each needs an ADR).
+- **Dependencies:** pinned, audited, minimal (each needs a decision record, kind dependency).
 - **Review:** security review before each release.
 
 # Privacy and compliance

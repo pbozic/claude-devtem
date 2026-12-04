@@ -41,7 +41,7 @@ Inputs, read by section:
    - **Profile**: the prompt names it. Use its stack slice (`docs/tech/frontend.md` / `backend.md` for web, `docs/tech/<area>.md` such as `ios.md` for others) and assign to the profile's agents only, by the roster in `profile.mjs show <name>` (kit): the agent whose kinds, MCP servers and skills fit the task. A task needing a review lens the paths won't reveal (e.g. a perf-critical query) gets the label `review:<lens>`.
 4. Run `node <validator> <root>`. Fix every ERROR and every dependency warning.
 
-Lazy-senior architecture: native and stdlib first, existing dependencies first, no speculative layers. Every new dependency needs an ADR.
+Lazy-senior architecture: native and stdlib first, existing dependencies first, no speculative layers. Every new dependency needs a decision record (kind dependency).
 
 ## Implementing (tech tasks: scaffold, quality kit, CI, staging)
 
@@ -60,6 +60,7 @@ Task reviews are done by the `reviewer` panel (one lens each, from `review-brief
 
 ## House rules
 
+- **Decisions**: start from `node <kit>/decisions.mjs list <root> --status accepted` and don't contradict it. Record each significant choice you make (stack, architecture, data model, dependency, product scope, design direction) as a decision record: `decisions.mjs new <root> "<title>" --kind <architecture|product|design|dependency|process> --applies "<globs of the code it governs>"`. Masters link the record IDs instead of repeating the reasoning. Your records stay proposed until the user approves the gate (`decisions.mjs accept <root> <ids>`).
 - **Bug tasks**: reproduce first (a failing test or exact steps), trace every caller to the root cause, make the narrowest fix where all callers route through, and keep the regression test.
 - **Need to know**. Own only your outputs. CHANGEs to other documents go to the inbox: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout). When you change a master, update its slices too.
 - Commit `<task-id>: <what>`. Never merge.

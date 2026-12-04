@@ -13,7 +13,7 @@
 // --print writes nothing and prints the brief instead.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { agentType, branchName, devteam, git, help, lines, loadBacklog, riskOf } from "./lib.mjs";
+import { agentType, decisions, decisionsFor, branchName, devteam, git, help, lines, loadBacklog, riskOf } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -82,6 +82,10 @@ const risk = riskOf(t);
 const tour = t.tour ?? "";
 const ac = t.acs.map((a) => `- [ ] ${a}`).join("\n") || "- (none in the task)";
 const lite = risk === "low";
+// Decision records: added/changed by this change (decided at acceptance), and those in force for its files.
+const allAdr = decisions(root);
+const adrs = allAdr.filter((d) => stat.some((f) => f.path === d.rel));
+const inForce = decisionsFor(root, behav.map((f) => f.path), t.id).filter((d) => !adrs.includes(d) && !adrs.some((x) => x.id === d.id));
 
 const doc = `---
 doc_id: brief-${t.id}
@@ -101,8 +105,8 @@ Scope: ${behav.length} behavioral file(s), ${total} changed lines${stat.length >
 <!-- What changed, why, user-visible impact. Max three sentences. -->
 
 ## Decisions requiring attention
-<!-- Decision, rationale, alternative, consequence, approval status. "None" is a valid answer. -->
-
+${adrs.length ? `${adrs.map((d) => `- **${d.id} ${d.title}** (${d.status}, ${d.rel}): ${d.decision || "<!-- draft -->"}`).join("\n")}\n<!-- Accepting this change accepts these records (merge.mjs). Add unrecorded decisions below. -->` : "<!-- Decision, rationale, alternative, consequence, approval status. \"None\" is a valid answer. An unrecorded architectural choice → note it: it needs a decision record. -->"}
+${inForce.length ? `\nIn force for the touched files (the change must agree): ${inForce.map((d) => d.id).join(", ")}\n` : ""}
 ## Behavior and contracts
 - Before: <!-- -->
 - After: <!-- -->

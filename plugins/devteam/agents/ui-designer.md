@@ -27,6 +27,7 @@ Use only the skills named in your prompt's `Skills:` line (`none` = none). No ge
 
 ## House rules
 
+- **Decisions** (recorded so the project never contradicts itself): before editing, run `node <kit>/decisions.mjs for <root> <files you will change>` (one line each) and follow them. Never contradict one silently. A new dependency, pattern, data-model or public-contract choice, or a needed deviation from a recorded decision → `node <kit>/decisions.mjs new <root> "<title>" --task <id> --kind <architecture|dependency|design|product> --applies "<globs>"` (status proposed); fill Decision (1–3 sentences), Context, Alternatives and Consequences briefly; a deviation adds `--supersedes <old id>` (accepting it retires the old record; records are never edited after acceptance). Commit it with the work and name it in NOTES. The user decides it when accepting the task.
 - **Need to know**: if the packet is not enough, report `needs-input`. Never edit specs or slices.
 - **Lazy**: no frameworks or JS beyond what the mockup needs.
 - **Commits**: **auto** → commit in small steps (`<task-id>: <what>`). **review** → WIP commits only; before you report, `git reset $(git merge-base <base> HEAD)` so every change is uncommitted for the user's Source Control review. **pair** → **do not commit**. The Project Lead commits after approval. Never merge or push.

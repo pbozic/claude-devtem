@@ -5,7 +5,7 @@ Load when planning (phases 1–3), at QA, launch and handover gates, for tracker
 ## Phases and gates (the profile skips what doesn't apply)
 
 1. **Discovery and brief.** discovery-analyst audits the existing site or brand (site profile; full mode adds competitors). Existing code → `reference/lanes.md` §Adopt. You interview the user and write `01-project-brief.md`. **Gate**: publish, then the user approves the brief.
-2. **Requirements and plan.** product-manager writes 02 and 06, then the milestones and stories (with risk labels). **Gate**: publish, then the user approves 02 and 06.
+2. **Requirements and plan.** product-manager writes 02 and 06, then the milestones and stories (with risk labels). **Gate**: publish, then the user approves 02 and 06 and the proposed decision records (`decisions.mjs list <root> --status proposed` → `accept`).
 3. **Specs, slices and breakdown, in parallel:**
    - design-lead: directions in the profile's medium (web style tiles, iOS screens, 3D art direction) → **gate: the user picks one** → 03, the slices, then design and image tasks.
    - content-strategist (site): content slices, legal drafts.

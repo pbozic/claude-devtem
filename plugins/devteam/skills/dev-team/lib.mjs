@@ -1,5 +1,5 @@
 // Shared helpers for the dev-team scripts (Node ESM, no dependencies). Not a CLI.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -340,4 +340,59 @@ export const agentType = (_root, name) => `devteam:${name}`;
 export function rulesFor(root, agent) {
   const dt = devteam(root);
   return [dt.rules, dt[`rules ${agent}`]].filter((r) => r && r !== "-").join("; ");
+}
+
+// Decision records (docs/decisions/NNNN-*.md; decisions.mjs). Each: id, title, status, kind, date, tasks,
+// applies (globs), decision (the "## Decision" text, one line), match(path) against applies.
+export function globRe(g) {
+  let r = "";
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === "*" && g[i + 1] === "*") (r += g[i + 2] === "/" ? "(?:.*/)?" : ".*"), (i += g[i + 2] === "/" ? 2 : 1);
+    else if (c === "*") r += "[^/]*";
+    else if (c === "?") r += "[^/]";
+    else r += /[.+^${}()|[\]\\]/.test(c) ? `\\${c}` : c;
+  }
+  return new RegExp(`^${r}(?:/.*)?$`, "i");
+}
+export function decisions(root) {
+  const dir = join(root, "docs", "decisions");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => /^\d{3,4}-.*\.md$/.test(f))
+    .sort()
+    .map((f) => {
+      const text = readFileSync(join(dir, f), "utf8");
+      const { o } = frontmatter(text);
+      const dec = (text.split(/^## Decision\s*$/m)[1] ?? "").split(/^## /m)[0].split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("<!--")).join(" ");
+      const applies = [].concat(o.applies ?? []).filter(Boolean);
+      const res = applies.map(globRe);
+      const norm = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "");
+      return {
+        file: join(dir, f),
+        rel: `docs/decisions/${f}`,
+        num: Number(f.match(/^\d+/)[0]),
+        id: o.id ?? `ADR-${f.match(/^\d+/)[0]}`,
+        title: o.title ?? f,
+        status: (o.status ?? "proposed").trim(),
+        kind: o.kind ?? "",
+        date: o.date ?? "",
+        tasks: [].concat(o.tasks ?? []).filter(Boolean),
+        applies,
+        supersedes: o.supersedes && o.supersedes !== "-" ? o.supersedes : "",
+        decision: dec.length > 400 ? `${dec.slice(0, 400)}…` : dec,
+        match: (p) => res.some((re) => re.test(norm(p))),
+        matchOne: (g, p) => globRe(g).test(norm(p)),
+      };
+    });
+}
+// The accepted/proposed decisions that govern a set of paths (or name the task): what agents must not contradict.
+export const decisionsFor = (root, paths, task) =>
+  decisions(root).filter((d) => /^(accepted|proposed)/.test(d.status) && ((task && d.tasks.some((x) => x.toLowerCase() === task.toLowerCase())) || paths.some((p) => d.match(p))));
+// Accepting a record that names supersedes: <id> marks that record "superseded by <new>". Returns the ids changed.
+export function supersedeOld(d, all) {
+  const old = d.supersedes && all.find((x) => x.id.toLowerCase() === d.supersedes.toLowerCase());
+  if (!old || old.status.startsWith("superseded")) return [];
+  writeFileSync(old.file, readFileSync(old.file, "utf8").replace(/^status:.*$/m, `status: superseded by ${d.id}`));
+  return [old.id];
 }

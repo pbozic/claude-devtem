@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { devteam, help, loadBacklog, projectAt, reviewState, skillDir, staleKnowledge } from "./lib.mjs";
+import { decisions, devteam, help, loadBacklog, projectAt, reviewState, skillDir, staleKnowledge } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -46,6 +46,8 @@ for (const t of inReview) {
 }
 const ch = run("changes.mjs", root, "list");
 if (ch[0] && !/^no inbox|open changes 0/.test(ch[0])) out.push(`changes  ${ch[0]} → changes.mjs <root> list`);
+const proposed = decisions(root).filter((d) => d.status === "proposed");
+if (proposed.length) out.push(`decide   ${proposed.length} proposed decision(s) for the user: ${proposed.map((d) => `${d.id} ${d.title}`).join("; ")} → decisions.mjs accept|reject <root> <id>`);
 const stale = staleKnowledge(root);
 if (stale.length) out.push(`knowledge ${stale.length} stale section(s) → knowledge.mjs <root>`);
 const cost = run("runs.mjs", root, "cost");

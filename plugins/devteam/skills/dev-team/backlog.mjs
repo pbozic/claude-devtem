@@ -12,7 +12,7 @@
 //   body      "## Packet" section with lines "Unblocks on: …", "Branch: …", "Tour: …"; merge.mjs appends "Accepted: …"
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { analyze, help, loadBacklog, riskOf } from "./lib.mjs";
+import { analyze, decisions, help, loadBacklog, riskOf } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -69,7 +69,7 @@ if (args.includes("--status")) {
       `# Awaiting your review\n\n${list(work.filter((t) => t.status === "review"), (t) => `- ${t.id} ${t.title} (risk ${riskOf(t)})${tldr(t)}`)}\n\n` +
       `# Ready to start\n\n${list(ready, (id) => `- ${id} ${byId.get(id).title} (@${byId.get(id).owner})`)}\n\n` +
       `# Waiting on dependencies\n\n${list(work.filter((t) => t.blocked_by.some((b) => !done(b))), (t) => `- ${t.id} ${t.title}: waits for ${t.unblocks_on ?? t.blocked_by.join(", ")}`)}\n\n` +
-      `# Critical path\n\n${waves.length} remaining wave(s) of dependent work.\n\n# Decisions needed\n\n<!-- Project lead fills in before publishing. -->\n- …\n`,
+      `# Critical path\n\n${waves.length} remaining wave(s) of dependent work.\n\n# Decisions needed\n\n${list(decisions(root).filter((d) => d.status === "proposed"), (d) => `- ${d.id} ${d.title}: ${d.decision || "(draft)"} (${d.rel})`)}\n<!-- Project lead adds other open questions before publishing. -->\n`,
   );
 
   // Traceability: requirement → stories → tasks → QA.

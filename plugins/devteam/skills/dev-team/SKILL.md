@@ -15,7 +15,8 @@ Kit = this skill's folder. Run scripts with `node <kit>/<script>`; each has `--h
 | `next.mjs <root>` | ready tasks with exact `Agent(...)` lines (model, control, skills, review cap) |
 | `review-brief.mjs <root> <id>` | review panel: gate, lens dispatch lines; `--collect`, `--approve <lens>` |
 | `brief.mjs <root> <id>` | the human brief + knowledge-agent line |
-| `merge.mjs <root> <id>` | merge (needs panel APPROVE; risk:high needs a brief) |
+| `merge.mjs <root> <id>` | merge (needs panel APPROVE; risk:high needs a brief; accepts the decision records the branch proposed) |
+| `decisions.mjs` | decision records `docs/decisions/`: `new`, `list`, `for <paths>`, `accept`/`reject`, `supersede`, `check`, `index` |
 | `backlog.mjs <root>` | validate; `--status` writes docs 90–92 |
 | `profile.mjs` · `knowledge.mjs` · `changes.mjs` · `runs.mjs` · `projects.mjs` · `render-docs.mjs` | profiles (`apply` writes the one project file) · docs/code staleness · CHANGE inbox · run log/cost · registry/mode · docs → HTML/PDF |
 
@@ -45,6 +46,7 @@ Every work task has `risk:low|med|high` (when unsure, go higher; a small diff ca
 ## Rules
 
 - Ask the user only at gates, for high-risk plans, scope changes, acceptances and merges. Push only for PR review or on request.
+- **Decisions are recorded so the project never contradicts itself** (`docs/decisions/`). Agents check `decisions.mjs for` before editing and record new choices as *proposed*. Reviewers block contradictions. The user decides proposed records: at gates (`decisions.mjs accept <root> <ids>`), or by accepting the task that added them (merge.mjs). `resume.mjs` and the status report list the open ones. When the user decides something in chat, record it at once (`decisions.mjs new … --status accepted`).
 - Evidence: never relay a claim that no `VERIFY: <cmd> → exit <code>` shows.
 - Fix rounds go to the same agent (SendMessage) unless it's past ~300k context or a planner: then a fresh agent with the fix list, branch and worktree. `needs-input: not trivial` → re-dispatch on the default model.
 - At the unreviewed cap (`next.mjs` says HELD), spend slots on qa/bug/tech work, briefs and knowledge refreshes, not more features.

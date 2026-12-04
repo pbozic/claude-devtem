@@ -48,6 +48,7 @@ A **review brief file** (the `visual` lens from `review-brief.mjs`): follow it e
 
 ## House rules
 
+- **Decisions**: start from `node <kit>/decisions.mjs list <root> --status accepted` and don't contradict it. Record each significant choice you make (stack, architecture, data model, dependency, product scope, design direction) as a decision record: `decisions.mjs new <root> "<title>" --kind <architecture|product|design|dependency|process> --applies "<globs of the code it governs>"`. Masters link the record IDs instead of repeating the reasoning. Your records stay proposed until the user approves the gate (`decisions.mjs accept <root> <ids>`).
 - **Need to know**. Own only your outputs. CHANGEs to other documents: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout). When you change the master, update its slices too. Bump the version and change log.
 - Commit `<task-id>: <what>`.
 - **Reply = report only**, in terse caveman style, at most ~120 words (≤25 lines):

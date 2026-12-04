@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { agentType, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
+import { agentType, decisionsFor, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -127,6 +127,8 @@ const changedLines = behavioral.reduce((n, [, st]) => n + st.match(/\d+/g).slice
 const oversize = changedLines > 400 || behavioral.length > 8;
 const CONFIG = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|\.gitignore|\.editorconfig|\.[\w-]+rc(\.\w+)?|[\w.-]+\.config\.[cm]?[jt]s|tsconfig[\w.-]*\.json|turbo\.json)$|^\.github\/|\.(ya?ml|toml|md)$/i;
 const configOnly = paths.every((f) => CONFIG.test(f));
+// Decision records added or changed by this diff (proposed ADRs: the user decides them at merge).
+const adrFiles = paths.filter((f) => /^docs\/decisions\/\d{3,4}-/.test(f));
 const DEPS = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|Podfile(\.lock)?|Package\.(swift|resolved)|composer\.(json|lock)|requirements[\w.-]*\.txt|pyproject\.toml|Cargo\.(toml|lock)|go\.(mod|sum)|Gemfile(\.lock)?)$/;
 const deps = paths.filter((f) => DEPS.test(f));
 const tests = paths.filter((f) => /\.(test|spec)\.\w+$|Tests?\.swift$|(^|\/)(__tests__|tests?|e2e|spec)\//i.test(f));
@@ -167,7 +169,8 @@ const lensChecks = {
     else c.push(tests.length ? `tests: ${tests.length} test file(s); they assert the ACs (not internals) and pass in the verify run` : "tests: none in the diff; each AC is covered elsewhere, or the reason is stated");
     c.push("correctness: every AC is met by the diff; edge cases and error paths handled");
     if (t.kind === "be") c.push("API: input validated at the boundary; responses and errors exactly per the contract");
-    if (deps.length) c.push("dependencies: each added package is justified (ADR/allowlist), duplicates nothing already there; lockfile matches");
+    if (deps.length) c.push(`dependencies: each added package is justified by a decision record (${adrFiles.length ? `added: ${adrFiles.join(", ")}` : "none in the diff: major unless an accepted one covers it"}), duplicates nothing already there; lockfile matches`);
+    if (adrFiles.length) c.push(`decision records in the diff (${adrFiles.join(", ")}): clear Decision line, real alternatives and consequences, \`applies\` globs cover the affected paths, a contradicted older record is named in supersedes:. Accepted records are never edited (a change is a new record)`);
     if (["M", "L"].includes(t.estimate)) c.push("over-engineering: no speculative abstractions, layers or deps beyond the ACs");
     c.push("scope: nothing outside the task (stray files, build output, unrelated refactors); conventions of the slice followed");
     return c;
@@ -360,6 +363,9 @@ for (const l of lenses) {
   if (isPrimary) b.push(`\nAcceptance criteria:\n${t.acs.map((a, i) => `${i + 1}. ${a}`).join("\n") || "- (none in the task)"}`);
   b.push(`\nCheck (this lens only${ot.length ? `; ${ot.join(", ")} ${ot.length > 1 ? "are" : "is"} reviewed separately` : ""}):\n${checks.map((c, i) => `${i + 1}. ${c}`).join("\n")}`);
   if (refs.length) b.push(`\nNamed files (the contract/slices it implements): ${refs.join(", ")}`);
+  const inForce = decisionsFor(root, l.files, t.id).filter((d) => !adrFiles.includes(d.rel));
+  if (inForce.length)
+    b.push(`\nDecisions in force for these files: the diff must not contradict them (a contradiction is a blocker unless the diff adds a proposed record superseding it):\n${inForce.map((d) => `- ${d.id} (${d.status}): ${d.decision || d.title}`).join("\n")}`);
   b.push(`Skills: ${l.skills.join(", ") || "none"}.`);
   const pr = rulesFor(root, l.agent);
   if (pr) b.push(`Project rules (check the diff against them too): ${pr}`);

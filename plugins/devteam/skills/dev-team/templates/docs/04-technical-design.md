@@ -82,11 +82,9 @@ Frequency, retention, restore procedure, restore test. RPO / RTO.
 
 # Architecture decisions
 
-| ADR | Decision | Status |
-|---|---|---|
-| ADR-001 | | Accepted |
+One record per decision in `docs/decisions/` (`decisions.mjs new|list|index`; index in `docs/decisions/README.md`). List the IDs that shape this design here; don't repeat their reasoning.
 
-Full records: `docs/tech/adr/NNN-*.md` (context, decision, alternatives, consequences).
+- ADR-0001 …
 
 # Change log
 

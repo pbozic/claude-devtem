@@ -9,7 +9,7 @@ Load when creating or changing documents, at gates (publishing), or when a plann
 | `01-project-brief.md` | you + user |
 | `02-product-requirements.md` (FR-…, NFR, content/SEO/legal, scope, flows) | product-manager |
 | `03-design-specification.md` | design-lead |
-| `04-technical-design.md` (+ `docs/tech/adr/`) | tech-lead |
+| `04-technical-design.md` (+ `docs/decisions/`, shared by every owner) | tech-lead |
 | `05-quality-security-plan.md` | tech-lead |
 | `06-delivery-plan.md` (milestones, estimates, responsibilities, risks) | product-manager |
 | `discovery/` (site audit, content inventory, `redirects.csv`, competitors) | discovery-analyst |
