@@ -23,6 +23,7 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 - Stack: <one line>
 - Run/preview: <command or URL>
 - Rules: <project rules for every agent, or -> ; add "- Rules <agent>: …" lines for one role
+- Security checks: <optional command for the security gate, e.g. semgrep / npm audit; default: audit + semgrep if installed>
 - Verify: <one command: tests + lint + types> (used by the review gate, the done-hook and merge.mjs; default package.json verify/test)
 - Docs artifact: <url or ->
 - Lessons: <the 3 newest retro lessons, one line each>

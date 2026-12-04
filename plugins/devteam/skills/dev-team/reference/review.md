@@ -6,7 +6,12 @@ Load when a review runs into something its output lines don't settle, when you s
 
 The goal is several specialised reviewers for the context cost of one: every brief lives in a file, every reviewer reads only its own files, and you only ever see short lines.
 
-1. **Gate**. Verify runs once (CLAUDE.md `- Verify:`, else package.json verify/test) via `quiet.mjs` in the worktree. FAIL → no reviewer runs; the printed tail goes to the implementer. The gate only re-runs when the diff changed.
+1. **Gate** (deterministic first). Once, in the branch's worktree, via `quiet.mjs`:
+   - verify (CLAUDE.md `- Verify:`, else package.json verify/test);
+   - the `confirm:` command of every accepted decision record governing the changed files (a violation fails the gate: decisions are enforced by script, not memory);
+   - when a security lens runs: a dependency audit (changed manifests) and semgrep on the security files if installed, or CLAUDE.md `- Security checks: <cmd>`. These don't block; the security reviewer triages their findings first.
+
+   FAIL → no reviewer runs; the printed tail goes to the implementer. The gate only re-runs when the diff changed. A branch checked out nowhere is not gated (it would test the wrong code).
 2. **Gate-only** (lean, risk:low, XS/S, no security/data paths, no red flags): the passing gate *is* the review. A `code` APPROVE is recorded and no agent runs. `--panel` forces reviewers.
 3. **Lenses**. The primary lens always runs: `code`, `visual` (design/image → design-lead) or `3d`. It carries the acceptance criteria. The others trigger on what changed:
 
@@ -21,8 +26,10 @@ The goal is several specialised reviewers for the context cost of one: every bri
 4. **Separate or folded**. A lens gets its own reviewer in full mode, at risk:high, when forced, or for security/data at risk:med. Otherwise its top two checks are folded into the primary brief. Lean mode allows at most 3 reviewers per task.
 5. **Models** (the dispatch line carries them): code → sonnet (opus at risk:high or est:L); security/data → sonnet (opus at risk:high); ui/perf/3d → haiku (sonnet at risk:high); visual → design-lead default.
 6. **Dispatch**. Send every printed `Agent(...)` line in ONE message (they're background agents), then end your turn. Each reviewer writes `.devteam/reviews/<id>/<lens>.verdict.md` and replies in one line.
+6b. **Severity**: `blocker`/`major` send work back; `minor` is a nit (never blocks, never causes a round); `unknown` = the reviewer couldn't verify it (a question for the implementer, never a guessed finding). No style findings: linters own them.
 7. **Collect**. `review-brief.mjs <root> <id> --collect` prints each lens's state and one fix list for the implementer: blockers and majors numbered, findings on the same `path:line` merged, minors listed separately. Send it to the implementer as-is (SendMessage).
 8. **Next round**. After the fix, run `review-brief.mjs` again. Lenses whose files didn't change keep their APPROVE; the gate re-runs. For exact one-line fixes, check with a grep and run `--approve <lens> "<note>"`: no agent. Round 4 → **ESCALATE**: show the user the `--collect` output and ask whether to re-scope, split, take it over, or allow one more round (`--more`).
+8b. **Calibration**: model reviewers are unreliable judges until checked against a human. About one review in ten, `--collect` asks you to show the user one finding; record it with `--grade <lens> good|noise|missed`. `review-brief.mjs <root> --stats` shows per lens: reviews, findings per review, noise rate, missed problems. A noisy lens that misses nothing gets folded or a cheaper model.
 9. **Merge**. `merge.mjs` refuses while any planned lens isn't APPROVE, and refuses risk:high without a panel. `--no-review` overrides; it is recorded in the `Accepted:` line, as `review=code+security…`.
 
 Visual QA on the base branch, the knowledge brief and story QA stay separate checks, and each runs once.

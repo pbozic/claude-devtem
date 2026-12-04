@@ -13,9 +13,10 @@ Kit = this skill's folder. Run scripts with `node <kit>/<script>`; each has `--h
 |---|---|
 | `resume.mjs <root>` | "continue X": the only digest you need |
 | `next.mjs <root>` | ready tasks with exact `Agent(...)` lines (model, control, skills, review cap) |
-| `review-brief.mjs <root> <id>` | review panel: gate, lens dispatch lines; `--collect`, `--approve <lens>` |
+| `review-brief.mjs <root> <id>` | review panel: gate, lens dispatch lines; `--collect`, `--approve <lens>`, `--grade`, `--stats` |
 | `brief.mjs <root> <id>` | the human brief + knowledge-agent line |
 | `merge.mjs <root> <id>` | merge (needs panel APPROVE; risk:high needs a brief; accepts the decision records the branch proposed) |
+| `dashboard.mjs <root> [--serve]` | **for the user only** (never read it yourself): live pipeline board with reviews, decisions, media. Offer it once per session; it costs you nothing |
 | `decisions.mjs` | decision records `docs/decisions/`: `new`, `list`, `for <paths>`, `accept`/`reject`, `supersede`, `check`, `index` |
 | `backlog.mjs <root>` | validate; `--status` writes docs 90–92 |
 | `profile.mjs` · `knowledge.mjs` · `changes.mjs` · `runs.mjs` · `projects.mjs` · `render-docs.mjs` | profiles (`apply` writes the one project file) · docs/code staleness · CHANGE inbox · run log/cost · registry/mode · docs → HTML/PDF |
@@ -34,7 +35,7 @@ References (load only on their trigger): `phases.md` (planning, QA/launch/handov
 
 1. **Dispatch**: paste `next.mjs` `Agent(...)` lines as-is (add feedback if any); `runs.mjs <root> start <id> <type> agent=<id> model=<m>`. Independent tasks in the background; tasks touching the same files run one after another.
 2. **Plan replies** (risk:high, `STATUS: plan`) → the user approves (or you do, within their standing approval) → SendMessage "approved, implement".
-3. **Report done** → `review-brief.mjs <root> <id>`. Gate FAIL → send its lines to the implementer. Otherwise send ALL printed `Agent(...)` lines in ONE message and end your turn. When every reviewer has replied: `--collect` → send the fix list as-is to the same implementer (SendMessage) → re-run `review-brief.mjs`. Exact one-line fixes → grep, then `--approve <lens>`. ESCALATE → ask the user.
+3. **Report done** → `review-brief.mjs <root> <id>`. Gate FAIL → send its lines to the implementer. Otherwise send ALL printed `Agent(...)` lines in ONE message and end your turn. When every reviewer has replied: `--collect` → send the fix list as-is to the same implementer (SendMessage; add its Unverified questions) → re-run `review-brief.mjs`. Nits never cause a round. When `--collect` says `calibrate`, show the user that one finding and record their call with `--grade`. Exact one-line fixes → grep, then `--approve <lens>`. ESCALATE → ask the user.
 4. **Approved** → med/high: `brief.mjs` + its knowledge-agent line, then show the user TL;DR, decisions and top failure mode (≤6 lines) with the file link. Low: one line.
 5. **Merge** only on the user's OK (a standing "auto-merge" covers risk:low only): `merge.mjs <root> <id>`, then `runs.mjs <root> end <id> tokens=<n>`. Red base → fix first, `merge.mjs <root> --recheck`.
 6. Story's tasks all merged → its qa task becomes ready (`next.mjs`). Stale knowledge after merges → the one refresh line from `knowledge.mjs <root>`.

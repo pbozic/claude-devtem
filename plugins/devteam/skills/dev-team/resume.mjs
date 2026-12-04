@@ -48,6 +48,8 @@ const ch = run("changes.mjs", root, "list");
 if (ch[0] && !/^no inbox|open changes 0/.test(ch[0])) out.push(`changes  ${ch[0]} → changes.mjs <root> list`);
 const proposed = decisions(root).filter((d) => d.status === "proposed");
 if (proposed.length) out.push(`decide   ${proposed.length} proposed decision(s) for the user: ${proposed.map((d) => `${d.id} ${d.title}`).join("; ")} → decisions.mjs accept|reject <root> <id>`);
+const due = decisions(root).filter((d) => d.reviewDue);
+if (due.length) out.push(`revisit  ${due.length} decision(s) accepted 30+ days ago: ${due.map((d) => d.id).join(", ")}: ask the user "still right?" → decisions.mjs reviewed <root> <ids>, or a superseding record`);
 const stale = staleKnowledge(root);
 if (stale.length) out.push(`knowledge ${stale.length} stale section(s) → knowledge.mjs <root>`);
 const cost = run("runs.mjs", root, "cost");

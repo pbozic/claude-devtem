@@ -86,8 +86,14 @@ function dispatch(t, m) {
   p += ` Skills: ${skills.join(", ") || "none"}. Kit: ${skill}.`;
   const rules = rulesFor(root, t.owner);
   if (rules) p += ` Project rules: ${rules.replace(/"/g, "'")}`;
-  const linked = decisionsFor(root, [], t.id);
+  const linked = [...new Map([...decisionsFor(root, [], t.id), ...(t.parent ? decisionsFor(root, [], t.parent) : [])].map((d) => [d.id, d])).values()];
   if (linked.length) p += ` Decisions: ${linked.map((d) => d.id).join(", ")}.`;
+  // Parallel work on the same story or slice: name it, so shared choices become one decision record, not two guesses.
+  const sib = backlog.tickets.filter(
+    (x) => x.id !== t.id && x.kind && x.kind !== "story" && (x.status === "in-progress" || batch.has(x.id)) && ((t.parent && x.parent === t.parent) || x.read.some((r) => t.read.includes(r))),
+  );
+  if (impl && sib.length)
+    p += ` Parallel: ${sib.map((x) => `${x.id} (@${x.owner})`).join(", ")} on the same story/slice. Before relying on a shared choice (component, token, API shape, helper), check decisions.mjs for and record it as a proposed decision; don't build what they own.`;
   if (PLANNERS.includes(t.owner)) p += ` Validator: ${join(skill, "backlog.mjs")}. Profile: ${profile.name}.`;
   const o = [`subagent_type: "${agentType(root, t.owner)}"`];
   if (m) o.push(`model: "${m}"`);
@@ -119,6 +125,7 @@ if (awaiting.length)
     `awaiting review ${awaiting.length}/${cap}: ${awaiting.map((t) => `${t.id}${riskOf(t) === "high" ? " (HIGH)" : ""}`).join(", ")}${held.length ? ` | HELD ${held.length} feature task(s): review, brief or merge first; spare slots go to qa/bug/tech/knowledge work` : ""}`,
   );
 if (errors.length) console.log(`WARNING backlog has ${errors.length} error(s): run backlog.mjs ${root}`);
+const batch = new Set(todo.slice(0, limit).map((x) => x.id));
 todo.slice(0, limit).forEach((t, i) => {
   const [m, why] = model(t);
   const shown = m ?? `default (${agentDefault(t.owner)})`;

@@ -21,6 +21,8 @@ Your main session is the Project Lead. Each agent works in its own context from 
 - **Profiles** pick the agents, phases and skills: `site`, `webapp`, `api`, `ios`, `blender`, `existing` (combine with `+`, e.g. `existing+webapp`). A Blender project never loads web skills.
 - **Agent profiles live in the plugin**: each role (designer, UI builder, frontend dev, QA, …) has its own tools, preloaded skills and playbook. The profile adds per-task skills; CLAUDE.md `- Rules <agent>:` adds project rules. No MCP servers: CLIs instead (zero context). A project only needs `.claude/settings.json`.
 - **Review panel**: checks run once in a script (gate). Then one cheap reviewer per lens: code, security, ui, data, perf, visual, 3d. Each reads only its files, writes a verdict file and replies in one line. You get one merged fix list. Low-risk XS/S work in lean mode is gate-only.
+- **Dashboard** (`dashboard.mjs <root> --serve`): a live local board of every task through the pipeline (stage, gate, each review lens and its findings, brief, decisions, tokens, Playwright screenshots/videos/traces and renders). It's for you; the model never reads it, so it costs no context.
+- **Decision records** (`docs/decisions/`): agents check the decisions governing the files they touch and record new choices as proposed; reviewers block contradictions; a record's `confirm:` command is enforced by the gate. Accepting a task accepts its records; old ones are superseded, never edited; a 30-day look-back keeps them honest.
 - **Hooks** keep tool output small: plain test/lint/build commands run through `quiet.mjs` automatically, and an implementer can't report done while verify is red.
 - **Risk tiers** (`risk:low|med|high`): high-risk tasks plan first, never run unattended, and can't merge without a brief you've read.
 - **The unreviewed backlog is capped**: when you're behind on reviews, agents switch to tests, fixes and knowledge work instead of producing more features.
@@ -98,6 +100,8 @@ The project registry is per machine: `~/.claude/devteam/projects.json`. On a new
 | `brief.mjs` | semantic review brief skeleton `docs/briefs/<task>.md` (shas, scope, line ranges, tour) + knowledge-agent dispatch |
 | `merge.mjs` | safe merge: every review lens APPROVE, brief gate for risk:high, `Accepted:` record, overlap check, lock retries, Done, cleanup, verify, stale-knowledge note |
 | `knowledge.mjs` | `docs/code/` knowledge layer: init, stale sections (from git, per cited path), baseline |
+| `dashboard.mjs` | pipeline dashboard for the human: static HTML or `--serve` (live, local, read-only) |
+| `decisions.mjs` | decision records: new, list, for <paths>, accept/reject, supersede, reviewed, check [--run], index |
 | `profile.mjs` | project profiles: list / show (roster) / apply (writes `.claude/settings.json`: packs + marketplace) |
 | `quiet.mjs` | runs tests/builds/renders and prints PASS or only the failure lines; full log in `.devteam/logs/` |
 | `backlog.mjs` | validates the dependency graph, risk labels, waves, ready list; `--status` writes status report (incl. awaiting review), traceability matrix, dependency graph |

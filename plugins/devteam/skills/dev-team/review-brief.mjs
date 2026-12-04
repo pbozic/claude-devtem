@@ -23,22 +23,64 @@
 // risk label lower than the paths suggest.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { agentType, decisionsFor, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
+import { agentType, decisions, decisionsFor, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
-const flagVals = new Set(["--mode", "--approve"].map(opt).filter(Boolean));
+const flagVals = new Set(["--mode", "--approve", "--grade"].map(opt).filter(Boolean));
 const pos = args.filter((a) => !a.startsWith("--") && !flagVals.has(a));
 const [rootArg, id, branchArg] = pos;
 const fail = (m) => (console.error(m), process.exit(1));
-if (!rootArg || !id) fail("usage: review-brief.mjs <project-root> <task-id> [branch] [--collect | --approve <lens>]   (--help)");
+const gradesFile = (r) => join(r, ".devteam", "review-grades.jsonl");
+
+// --stats: is the panel earning its cost? Per lens: reviews, approvals, findings per review, and the human grades
+// (noise = a finding that wasn't a problem, missed = a problem the lens should have caught).
+if (args.includes("--stats")) {
+  const r0 = resolve(rootArg ?? ".");
+  const rdir = join(r0, ".devteam", "reviews");
+  const per = {};
+  for (const d of existsSync(rdir) ? readdirSync(rdir) : []) {
+    const st = reviewState(r0, d);
+    for (const l of st?.lenses ?? []) {
+      const p = (per[l.lens] ??= { reviews: 0, approve: 0, findings: 0, good: 0, noise: 0, missed: 0 });
+      p.reviews++;
+      if (l.verdict === "approve") p.approve++;
+      p.findings += l.findings.filter((f) => f.sev !== "unknown").length;
+    }
+  }
+  const gf = gradesFile(r0);
+  for (const g of existsSync(gf) ? readFileSync(gf, "utf8").split(/\r?\n/).filter(Boolean).map((x) => JSON.parse(x)) : []) {
+    const p = (per[g.lens] ??= { reviews: 0, approve: 0, findings: 0, good: 0, noise: 0, missed: 0 });
+    p[g.grade] = (p[g.grade] ?? 0) + 1;
+  }
+  for (const [lens, p] of Object.entries(per)) {
+    const graded = p.good + p.noise;
+    console.log(`${lens.padEnd(9)} reviews ${p.reviews} | approve ${p.approve} | findings/review ${(p.findings / (p.reviews || 1)).toFixed(1)} | graded ${graded}${graded ? ` (noise ${Math.round((100 * p.noise) / graded)}%)` : ""} | missed ${p.missed}`);
+  }
+  if (!Object.keys(per).length) console.log("no reviews yet");
+  console.log("A lens with high noise and no missed problems over ~10 graded findings: fold it (profile lenses) or move it to a cheaper model.");
+  process.exit(0);
+}
+if (!rootArg || !id) fail("usage: review-brief.mjs <project-root> <task-id> [branch] [--collect | --approve <lens> | --grade <lens> good|noise|missed] | <root> --stats   (--help)");
 const root = resolve(rootArg);
 const t = loadBacklog(root)?.find(id) ?? fail(`unknown task ${id} in ${root}`);
 const dir = reviewDir(root, t.id);
-const SEV = { blocker: 0, major: 1, minor: 2 };
+const SEV = { blocker: 0, major: 1, minor: 2, unknown: 3 };
+
+// --grade <lens> good|noise|missed [note]: the human's calibration of a reviewer (sampled, ~1 in 10 reviews).
+if (args.includes("--grade")) {
+  const lens = opt("--grade") ?? fail("--grade needs a lens");
+  const grade = pos.find((x) => ["good", "noise", "missed"].includes(x)) ?? fail("grade: good | noise | missed");
+  const note = pos.slice(2).filter((x) => x !== grade).join(" ");
+  const st = reviewState(root, t.id);
+  mkdirSync(join(root, ".devteam"), { recursive: true });
+  appendFileSync(gradesFile(root), `${JSON.stringify({ at: new Date().toISOString(), task: t.id, lens, model: st?.lenses.find((l) => l.lens === lens)?.model ?? "", grade, note })}\n`);
+  console.log(`graded ${t.id} ${lens}: ${grade}`);
+  process.exit(0);
+}
 
 // --collect: merge the verdicts into one status line per lens and one deduped fix list.
 if (args.includes("--collect")) {
@@ -47,7 +89,8 @@ if (args.includes("--collect")) {
   // Findings on the same path:line from several lenses merge into one item (worst severity, every lens named).
   const byLoc = new Map();
   for (const f of st.lenses.flatMap((l) => l.findings)) {
-    const k = f.text.match(/^\S+:\d+/)?.[0] ?? f.text;
+    // Unknowns are questions, not defects: never merged into a finding on the same line.
+    const k = f.sev === "unknown" ? `?${f.lens}:${f.text}` : (f.text.match(/^\S+:\d+/)?.[0] ?? f.text);
     const g = byLoc.get(k);
     if (!g) byLoc.set(k, { ...f });
     else {
@@ -56,14 +99,24 @@ if (args.includes("--collect")) {
     }
   }
   const all = [...byLoc.values()].sort((a, b) => SEV[a.sev] - SEV[b.sev]);
-  const must = all.filter((f) => f.sev !== "minor");
+  const must = all.filter((f) => f.sev === "blocker" || f.sev === "major");
   const minor = all.filter((f) => f.sev === "minor");
+  const unknown = all.filter((f) => f.sev === "unknown");
   const pending = st.lenses.filter((l) => l.verdict === "pending").map((l) => l.lens);
   if (st.gate) console.log(`gate: ${st.gate.ok ? "PASS" : "FAIL"} ${st.gate.cmd} | round ${st.round ?? 1}`);
   if (must.length) console.log(`Fix list (send as is to the implementer):\n${must.map((f, i) => `${i + 1}. [${f.sev}] ${f.text} (${f.lens})`).join("\n")}`);
-  if (minor.length) console.log(`Minor (only if trivial, same round):\n${minor.map((f) => `- ${f.text} (${f.lens})`).join("\n")}`);
+  if (minor.length) console.log(`Nits (never block, never cause a round; include only if the implementer is fixing anyway):\n${minor.map((f) => `- ${f.text} (${f.lens})`).join("\n")}`);
+  if (unknown.length) console.log(`Unverified (the reviewer couldn't tell; ask the implementer in the same message, or tell the user if it matters):\n${unknown.map((f) => `- ${f.text} (${f.lens})`).join("\n")}`);
   if (pending.length) console.log(`pending: ${pending.join(", ")} (wait for their reply)`);
-  else if (st.approved) console.log(`ALL APPROVE (${st.lenses.map((l) => l.lens).join(", ")}) → brief per risk, then merge on the user's OK`);
+  else if (st.approved) {
+    console.log(`ALL APPROVE (${st.lenses.map((l) => l.lens).join(", ")}) → brief per risk, then merge on the user's OK`);
+    // Calibration: about one review in ten, ask the user to grade one finding (or a clean pass) of one lens.
+    const rdir = join(root, ".devteam", "reviews");
+    const n = existsSync(rdir) ? readdirSync(rdir).length : 0;
+    const f = all.find((x) => x.sev !== "unknown");
+    if (n % 10 === 0)
+      console.log(`calibrate (1 in 10): show the user ${f ? `this ${f.lens} finding: "${f.text}"` : `that ${st.lenses[0].lens} found nothing`} and record their call: review-brief.mjs ${rootArg} ${t.id} --grade ${f?.lens ?? st.lenses[0].lens} good|noise|missed`);
+  }
   else
     console.log(
       "next: SendMessage the fix list to the implementer. After the fix: exact one-line fixes → check mechanically (grep/verify) and --approve <lens>; otherwise re-run review-brief.mjs (re-plans only the lenses that asked for changes or whose files changed)",
@@ -287,10 +340,29 @@ const verify = primary === "visual" ? null : verifyCommand(root);
 // Re-runs only when the diff changed since the last gate. FAIL → no reviewers; the log tail goes to the implementer.
 const allHash = diffHash(paths);
 let gate = prev?.gate?.hash === allHash ? prev.gate : null;
-if (!gate && verify && !args.includes("--no-gate")) {
-  const r = spawnSync(process.execPath, [join(kit, "quiet.mjs"), "--tail", "30", "--cwd", wt?.path ?? root, "--", verify], { encoding: "utf8", maxBuffer: 64 << 20 });
-  gate = { hash: allHash, ok: r.status === 0, cmd: verify, at: new Date().toISOString() };
-  writeFileSync(join(dir, "checks.md"), `${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim()}\n`);
+// Decision confirm commands (accepted records governing the changed files) run in the same gate: a decision with a
+// confirm command is enforced by a script. A record the diff proposes to supersede is not enforced.
+const superseding = new Set(decisions(root).filter((d) => paths.includes(d.rel) && d.supersedes).map((d) => d.supersedes.toLowerCase()));
+const confirms = decisionsFor(root, code, null).filter((d) => d.status === "accepted" && d.confirm && !superseding.has(d.id.toLowerCase()));
+// Where the branch's code is: its worktree, or the main checkout when the branch is checked out there (pair mode,
+// or a task committed on base). Elsewhere the gate would test the wrong code: skip it and say so.
+const gateCwd = wt?.path ?? (onBase || git(root, "rev-parse", "--abbrev-ref", "HEAD").out === branch ? root : null);
+if (!gateCwd && !gate) console.log(`gate skipped: ${branch} is not checked out (no worktree); check it out or add a worktree to gate it`);
+if (!gate && gateCwd && (verify || confirms.length) && !args.includes("--no-gate")) {
+  const runQ = (c) => spawnSync(process.execPath, [join(kit, "quiet.mjs"), "--tail", "30", "--cwd", gateCwd, "--", c], { encoding: "utf8", maxBuffer: 64 << 20 });
+  const parts = [];
+  let ok = true;
+  if (verify) {
+    const r = runQ(verify);
+    ok = r.status === 0;
+    parts.push(`${r.stdout ?? ""}${r.stderr ?? ""}`.trim());
+  }
+  for (const d of confirms) {
+    const r = runQ(d.confirm);
+    if (r.status !== 0) (ok = false), parts.push(`DECISION ${d.id} VIOLATED (${d.decision || d.title}): ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim()}`);
+  }
+  gate = { hash: allHash, ok, cmd: [verify, ...confirms.map((d) => `confirm ${d.id}`)].filter(Boolean).join(" + "), at: new Date().toISOString() };
+  writeFileSync(join(dir, "checks.md"), `${parts.join("\n\n")}\n`);
 }
 // Rounds: each re-plan after a non-approved state is a new round; past MAX_ROUNDS the loop stops for the user.
 const MAX_ROUNDS = 3;
@@ -306,15 +378,44 @@ const savePlan = () =>
   );
 if (gate && !gate.ok) {
   savePlan();
-  console.log(`GATE FAIL ${t.id} round ${round}: ${verify} (no reviewers dispatched)`);
+  console.log(`GATE FAIL ${t.id} round ${round}: ${gate.cmd} (no reviewers dispatched)`);
   console.log(readFileSync(join(dir, "checks.md"), "utf8").trim());
-  console.log(`next: SendMessage the implementer "checks fail: <the lines above>; fix until \`${verify}\` passes, then report"; then re-run review-brief.mjs`);
+  console.log(`next: SendMessage the implementer "checks fail: <the lines above>; fix until the gate passes (${gate.cmd}); never weaken a test or a decision check; then report"; then re-run review-brief.mjs`);
   process.exit(1);
 }
 if (round > MAX_ROUNDS && !args.includes("--more")) {
   savePlan();
   console.log(`ESCALATE ${t.id}: round ${round} > ${MAX_ROUNDS}. Stop the fix loop: show the user review-brief.mjs ${rootArg} ${t.id} --collect and ask (re-scope, split, take over, or --more for one more round).`);
   process.exit(2);
+}
+
+// Security tools (non-blocking, deterministic): when a security lens runs (own or folded), the gate also runs a
+// dependency audit (changed lockfile/manifest) and semgrep on the security files if it's installed, or CLAUDE.md
+// "- Security checks: <cmd>". The security reviewer triages their findings first instead of searching from scratch.
+const secLens = lenses.some((l) => l.lens === "security") || folded.includes("security");
+let toolsNote = "";
+if (secLens && gate?.ok && !args.includes("--no-gate")) {
+  const cwd = gateCwd ?? root;
+  const have = (bin) => spawnSync(bin, ["--version"], { encoding: "utf8", shell: process.platform === "win32" }).status === 0;
+  const cmds = [];
+  if (dt["security checks"] && dt["security checks"] !== "-") cmds.push(dt["security checks"]);
+  else {
+    if (deps.length && existsSync(join(root, "package.json"))) {
+      const pmA = existsSync(join(root, "pnpm-lock.yaml")) ? "pnpm audit --prod --audit-level high" : existsSync(join(root, "yarn.lock")) ? "yarn npm audit --severity high" : "npm audit --omit=dev --audit-level=high";
+      cmds.push(pmA);
+    }
+    if (secFiles.length && have("semgrep")) cmds.push(`semgrep scan --config auto --error --quiet ${secFiles.map((f) => `"${f}"`).join(" ")}`);
+  }
+  const outs = cmds.map((c) => {
+    const r = spawnSync(process.execPath, [join(kit, "quiet.mjs"), "--tail", "25", "--cwd", cwd, "--", c], { encoding: "utf8", maxBuffer: 32 << 20 });
+    return `${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim()}`;
+  });
+  if (outs.length) {
+    writeFileSync(join(dir, "security-tools.md"), `${outs.join("\n\n")}\n`);
+    toolsNote = outs.some((o) => o.startsWith("FAIL"))
+      ? `Security tools reported findings (${join(dir, "security-tools.md")}): triage each FIRST (confirm it as a finding with path:line, or dismiss it with a one-line reason), then the checklist.`
+      : `Security tools passed (${cmds.join("; ")}): don't re-check what they cover; focus on logic (authz, data exposure, trust boundaries).`;
+  }
 }
 
 // Gate-only: lean mode, risk:low, XS/S, nothing security/data-shaped, no red flags → the passing gate is the review.
@@ -369,6 +470,7 @@ for (const l of lenses) {
   b.push(`Skills: ${l.skills.join(", ") || "none"}.`);
   const pr = rulesFor(root, l.agent);
   if (pr) b.push(`Project rules (check the diff against them too): ${pr}`);
+  if (toolsNote && (l.lens === "security" || (isPrimary && folded.includes("security")))) b.push(`\n${toolsNote}`);
   if (primary === "visual" && isPrimary) b.push("\nOpen the mockup at 390 and 1200 px; DOM/script checks first.");
   else if (gate?.ok) b.push(`\nChecks: PASS (\`${verify}\`, ran by the gate; log ${join(dir, "checks.md")}). Do NOT run tests, builds, linters or installs. One targeted grep or tiny script to prove a finding is fine.`);
   else b.push(`\nChecks: ${verify ? "gate skipped (--no-gate)" : "no verify command found"}: rely on the implementer's VERIFY line and say so if a finding depends on it. Do NOT run the suite.`);
@@ -376,7 +478,7 @@ for (const l of lenses) {
     "\nRules: read only the diff, your files and the named files; no repo exploration; judge the diff itself, not the implementer's report. Report only findings in your lens.",
     `Verdict: write ${verdict}`,
     "- line 1: APPROVE (no blocker/major) or CHANGES",
-    "- then ≤12 findings, one per line: - [blocker|major|minor] path:line — problem → fix",
+    "- then ≤12 findings, one per line: - [blocker|major|minor|unknown] path:line — problem → fix (no style or formatting: linters own it; minor = nit, never blocks; unknown = you could not verify it from the diff and named files: say what, do not guess)",
     "- nothing else",
     `Reply with exactly one line: LENS ${l.lens} <APPROVE|CHANGES> <n blocker/major>: ${verdict}`,
   );

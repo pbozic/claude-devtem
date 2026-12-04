@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Decision records (ADRs) in docs/decisions/NNNN-slug.md: architecture, product, design, process, dependency.
-//   node decisions.mjs new <root> "<title>" [--kind k] [--task ID] [--applies "glob,glob"] [--supersedes ADR-id] [--status proposed|accepted]
+//   node decisions.mjs new <root> "<title>" [--kind k] [--task ID] [--applies "glob,glob"] [--supersedes ADR-id] [--confirm "<cmd>"] [--status proposed|accepted]
 //   node decisions.mjs list <root> [--status s]           one line each
 //   node decisions.mjs for <root> <path…> | --task ID      only the decisions that govern these files/task: one line each
 //   node decisions.mjs accept|reject <root> <ADR-id…> [--by "name"]
 //   node decisions.mjs supersede <root> <old-id> <new-id>
-//   node decisions.mjs check <root>                       missing fields, dangling supersedes, stale proposals, dead globs
+//   node decisions.mjs check <root> [--run]               missing fields, dangling supersedes, stale proposals, dead globs,
+//        missing confirm commands, records due for their 30-day review; --run executes the confirm commands
+//   node decisions.mjs reviewed <root> <ADR-id…>           the 30-day look-back: the decision still holds
 //   node decisions.mjs index <root>                       writes docs/decisions/README.md (one line per decision)
 // Context economy: nobody reads the folder. Agents and reviewers get only the "## Decision" line (1–3 sentences) of
 // records whose `applies` globs match the files they touch (or that name their task). Full records are for humans and
@@ -13,13 +15,14 @@
 // Records are not edited after acceptance: a change of mind is a new record with supersedes: <old id>, and accepting
 // it marks the old one "superseded by".
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { decisions, git, help, lines, supersedeOld } from "./lib.mjs";
 
 help(import.meta.url);
 const argv = process.argv.slice(2);
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
-const vals = new Set(["--kind", "--task", "--applies", "--status", "--by", "--supersedes"].map(opt).filter(Boolean));
+const vals = new Set(["--kind", "--task", "--applies", "--status", "--by", "--supersedes", "--confirm"].map(opt).filter(Boolean));
 const [cmd, rootArg, ...rest] = argv.filter((a) => !a.startsWith("--") && !vals.has(a));
 const fail = (m) => (console.error(m), process.exit(1));
 if (!cmd || !rootArg) fail("usage: decisions.mjs new|list|for|accept|reject|supersede|check|index <root> …   (--help)");
@@ -56,6 +59,7 @@ deciders: ${opt("--status") === "accepted" ? opt("--by") ?? git(root, "config", 
 tasks: [${opt("--task") ?? ""}]
 applies: [${applies.map((g) => `"${g}"`).join(", ")}]
 supersedes: ${opt("--supersedes") ? find(opt("--supersedes")).id : "-"}
+confirm: ${opt("--confirm") ?? "-"}
 ---
 
 ## Decision
@@ -69,6 +73,11 @@ supersedes: ${opt("--supersedes") ? find(opt("--supersedes")).id : "-"}
 
 ## Consequences
 <!-- What gets easier, what gets harder, follow-ups, how to revisit. -->
+
+## Confirmation
+<!-- How compliance is checked. Best: a command in "confirm:" above (a test, lint rule or grep that fails on a
+violation, e.g. "! git grep -nE \"from 'yup'\" -- src/api"). The review gate runs it for every change touching
+the "applies" paths, so the decision is enforced by a script, not remembered. Otherwise: what reviewers look for. -->
 `,
   );
   console.log(`${id} ${f}`);
@@ -95,6 +104,9 @@ supersedes: ${opt("--supersedes") ? find(opt("--supersedes")).id : "-"}
   if (!o || !n) fail("usage: supersede <root> <old-id> <new-id>");
   setField(o, "status", `superseded by ${n.id}`);
   console.log(`${o.id} superseded by ${n.id}`);
+} else if (cmd === "reviewed") {
+  // The monthly look-back: the record still holds. (Only this metadata field changes; the decision itself never does.)
+  for (const id of rest) setField(find(id), "reviewed", today), console.log(`${find(id).id} reviewed ${today}`);
 } else if (cmd === "check") {
   const files = lines(git(root, "ls-files").out);
   const out = [];
@@ -105,6 +117,13 @@ supersedes: ${opt("--supersedes") ? find(opt("--supersedes")).id : "-"}
     if (sup && !all.some((x) => x.id === sup)) out.push(`ERROR ${d.id}: superseded by unknown ${sup}`);
     if (d.status === "proposed" && (Date.now() - new Date(d.date)) / 864e5 > 14) out.push(`warn  ${d.id}: proposed since ${d.date}: accept or reject`);
     for (const g of d.applies) if (!files.some((f) => d.matchOne(g, f))) out.push(`warn  ${d.id}: applies "${g}" matches no tracked file`);
+    if (d.status === "accepted" && d.applies.length && !d.confirm) out.push(`info  ${d.id}: no confirm command (only reviewers enforce it)`);
+    if (d.status === "accepted" && d.reviewDue) out.push(`info  ${d.id}: accepted ${d.date}, not reviewed since: still right? decisions.mjs reviewed <root> ${d.id} (or supersede it)`);
+    // --run: execute the confirm commands of accepted records (a FAIL means the code contradicts the decision).
+    if (argv.includes("--run") && d.status === "accepted" && d.confirm) {
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, "quiet.mjs"), "--tail", "10", "--cwd", root, "--", d.confirm], { encoding: "utf8" });
+      if (r.status !== 0) out.push(`ERROR ${d.id}: violated: ${`${r.stdout}${r.stderr}`.trim().split(/\r?\n/).slice(0, 6).join(" | ")}`);
+    }
   }
   console.log(out.join("\n") || `${all.length} decision(s) ok`);
   process.exit(out.some((l) => l.startsWith("ERROR")) ? 1 : 0);

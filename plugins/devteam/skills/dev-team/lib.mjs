@@ -324,12 +324,15 @@ export function reviewState(root, id) {
     const file = join(dir, `${l.lens}.verdict.md`);
     if (!existsSync(file)) return { ...l, verdict: "pending", findings: [], verify: "" };
     const text = readFileSync(file, "utf8").replace(/^﻿/, "");
-    const verdict = /^\s*APPROVE/i.test(text) ? "approve" : "changes";
-    const findings = [...text.matchAll(/^\s*(?:[-*]|\d+\.)\s*\[(blocker|major|minor)\]\s*(.+)$/gim)].map((m) => ({ sev: m[1].toLowerCase(), text: m[2].trim(), lens: l.lens }));
+    const findings = [...text.matchAll(/^\s*(?:[-*]|\d+\.)\s*\[(blocker|major|minor|unknown)\]\s*(.+)$/gim)].map((m) => ({ sev: m[1].toLowerCase(), text: m[2].trim(), lens: l.lens }));
+    // Only blockers and majors send work back: CHANGES with nothing but minors/unknowns counts as APPROVE.
+    const must = findings.some((f) => f.sev === "blocker" || f.sev === "major");
+    const verdict = /^\s*APPROVE/i.test(text) ? (must ? "changes" : "approve") : must || !findings.length ? "changes" : "approve";
     const verify = text.match(/^VERIFY:.*$/m)?.[0] ?? "";
     return { ...l, verdict, findings, verify, file };
   });
-  return { ...plan, dir, lenses, approved: lenses.length > 0 && lenses.every((l) => l.verdict === "approve") };
+  // Approved = every lens approves AND the last gate passed (a red gate is never an approval).
+  return { ...plan, dir, lenses, approved: lenses.length > 0 && lenses.every((l) => l.verdict === "approve") && plan.gate?.ok !== false };
 }
 
 // Agent profiles are the plugin's own agents (devteam:<name>): each one's tools, preloaded skills and playbook live
@@ -380,6 +383,9 @@ export function decisions(root) {
         tasks: [].concat(o.tasks ?? []).filter(Boolean),
         applies,
         supersedes: o.supersedes && o.supersedes !== "-" ? o.supersedes : "",
+        confirm: o.confirm && o.confirm !== "-" ? o.confirm : "",
+        reviewed: o.reviewed ?? "",
+        reviewDue: (o.status ?? "").trim() === "accepted" && !o.reviewed && o.date && (Date.now() - new Date(o.date)) / 864e5 > 30,
         decision: dec.length > 400 ? `${dec.slice(0, 400)}…` : dec,
         match: (p) => res.some((re) => re.test(norm(p))),
         matchOne: (g, p) => globRe(g).test(norm(p)),
