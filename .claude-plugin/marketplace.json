@@ -1,6 +1,8 @@
 {
   "name": "primzy-devteam",
-  "owner": { "name": "Primož Božič" },
+  "owner": {
+    "name": "Primož Božič"
+  },
   "description": "Primož's Claude Code dev team: role subagents, orchestration playbook and supporting skill packs per project type.",
   "plugins": [
     {
@@ -8,10 +10,35 @@
       "source": "./plugins/devteam",
       "description": "Studio workflow for any project type: 14 role subagents (incl. knowledge agent, engineer, 3d-artist, lens reviewer), dev-team playbook, project profiles, risk tiers, semantic briefs, review panel with a checks gate, self-contained agent profiles, token-saving hooks, Backlog.md tracker."
     },
-    { "name": "devteam-core", "source": "./plugins/devteam-core", "description": "Core engineering skills for every profile (ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop)." },
-    { "name": "devteam-web", "source": "./plugins/devteam-web", "description": "Web design and frontend skills (site, webapp profiles)." },
-    { "name": "devteam-brand", "source": "./plugins/devteam-brand", "description": "Brand and marketing imagery skills (site profile)." },
-    { "name": "devteam-mobile", "source": "./plugins/devteam-mobile", "description": "iOS/SwiftUI and mobile imagery skills (ios profile)." },
-    { "name": "devteam-3d", "source": "./plugins/devteam-3d", "description": "Blender/bpy skills (blender profile)." }
+    {
+      "name": "devteam-core",
+      "source": "./plugins/devteam-core",
+      "description": "Core engineering skills for every profile (ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop)."
+    },
+    {
+      "name": "devteam-web",
+      "source": "./plugins/devteam-web",
+      "description": "Web design and frontend skills (site, webapp profiles)."
+    },
+    {
+      "name": "devteam-brand",
+      "source": "./plugins/devteam-brand",
+      "description": "Brand and marketing imagery skills (site profile)."
+    },
+    {
+      "name": "devteam-mobile",
+      "source": "./plugins/devteam-mobile",
+      "description": "iOS/SwiftUI and mobile imagery skills (ios profile)."
+    },
+    {
+      "name": "devteam-3d",
+      "source": "./plugins/devteam-3d",
+      "description": "Blender/bpy skills (blender profile)."
+    },
+    {
+      "name": "devteam-mods",
+      "source": "./plugins/devteam-mods",
+      "description": "Optional mod (Claude Code 2.1.287+): factory band above the prompt (stage, reviews, decisions, debt, context fill) and /task-replay to step through each agent's edits and mark them read."
+    }
   ]
 }

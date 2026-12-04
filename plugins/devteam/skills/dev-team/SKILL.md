@@ -29,7 +29,7 @@ References (load only on their trigger): `phases.md` (planning, QA/launch/handov
 - **"new project X"** / **"set up the dev team here"** → `reference/lanes.md` §New project. **"adopt X"** → §Adopt.
 - **"continue X"** → `projects.mjs get X` (missing path → offer to clone), then `resume.mjs <root>` and nothing else unless a line points on. Report in ≤8 lines.
 - **"full blast" / "go lean"** (or "full blast until 7") → `reference/phases.md` §Modes.
-- **"tour / explain / quiz TASK-x"** → `reference/review.md` §Watching the code. After a tour or quiz: `own.mjs mark <root> toured|quizzed <TASK-x|paths>`.
+- **"tour / explain / quiz TASK-x"** → `reference/review.md` §Watching the code. With devteam-mods installed, suggest `/task-replay TASK-x` first (the user steps through the real diffs). After a tour or quiz: `own.mjs mark <root> toured|quizzed <TASK-x|paths>`.
 - **Staying a programmer** (`reference/ownership.md`): "I'll write TASK-x" → label it `human` (agents never take it; the panel reviews the user's branch). "coach me on TASK-x" → knowledge-agent `Coach TASK-x: <their attempt>`, one hint rung per round. "weekly read" → `own.mjs weekly`. "debt" → `own.mjs debt`, then `own.mjs task <n…> [--human]`. Monthly: `own.mjs audit`.
 - **"status report"** → `backlog.mjs <root> --status`, fill "Decisions needed", render, republish.
 

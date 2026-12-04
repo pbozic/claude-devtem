@@ -12,6 +12,7 @@ Load for "I'll write …", "coach me", "weekly read", "debt", the monthly audit,
 
 - `own.mjs coverage <root>`: per module, has a human written, toured, quizzed or read it since its last change? `resume.mjs` shows the count; the dashboard shows the list. Mark every tour, quiz, weekly read and human task (`own.mjs mark`).
 - **Predict before you read** (opt-in `- Predict: on`): before a brief, the user says what they expect the change did; then compare. Recall beats re-reading.
+- **Task replay** (with the optional devteam-mods plugin): `/task-replay TASK-x` steps through the agent's actual edits, diff by diff, in the order it made them. **Mark read** records it like `own.mjs mark … read`. Offer it before a quiz: active reading beats a summary.
 - **Weekly raw read** (opt-in `- Weekly read: on`): `own.mjs weekly` picks the week's most important merged change. The user reads the diff cold (~20 min), writes 3 lines (what, why, what would break it), then "quiz", then `own.mjs mark <root> read <TASK-x>`.
 
 ## Debt (on by default)
