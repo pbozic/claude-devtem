@@ -29,6 +29,16 @@ Default to a 2–3 minute reading budget, with detailed evidence separately avai
 
 The knowledge agent is read-only and verifies explanations against source. Use diagrams and optional spoken walkthroughs to reduce reading load. Never omit material risks merely to shorten a report.
 
-## This project's dev team
+## Decisions (don't contradict the project)
 
-Workflow settings (profile, mode, control, tracker, base branch, stack, run command) are in the `## Dev team` section of `CLAUDE.md`. Work is tracked in Backlog.md (`backlog/`); every task carries `risk:low|med|high`. Briefs live in `docs/briefs/`, the knowledge layer in `docs/code/`.
+Recorded decisions live in `docs/decisions/` (index: `docs/decisions/README.md`), one file each, with `applies:` globs naming the code they govern.
+- Before changing files, read the records whose `applies` globs match them (or run `node .github/devteam/decisions.mjs for . <paths>`) and follow them.
+- Never contradict one silently. To change course, add a new record (`status: proposed`, `supersedes: ADR-…`) in the same change.
+- A new dependency, pattern, data model or public-contract choice gets a proposed record. Approving the PR accepts it.
+- Accepted records are never edited; CI runs each record's `confirm:` command on every PR.
+
+## Shared knowledge
+
+- `docs/code/` (CODEMAP, BUSINESS_RULES, DATA_FLOW): how the code works now. Read the relevant section before changing a module; update it when you change what it describes.
+- `docs/briefs/<task>.md`: the explanation of a change, linked from its PR.
+- Some contributors run an agent workflow (the devteam plugin); its personal settings are local to them. Nothing here requires it.

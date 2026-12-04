@@ -34,8 +34,10 @@ try {
 function projectRoot(start) {
   let d = resolve(start ?? process.cwd());
   for (let i = 0; i < 12; i++) {
-    const f = join(d, "CLAUDE.md");
-    if (existsSync(f) && /^## Dev team/m.test(readFileSync(f, "utf8"))) return d;
+    for (const n of ["CLAUDE.local.md", "CLAUDE.md"]) {
+      const f = join(d, n);
+      if (existsSync(f) && /^## Dev team/m.test(readFileSync(f, "utf8"))) return d;
+    }
     const up = dirname(d);
     if (up === d) return null;
     d = up;

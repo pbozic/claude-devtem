@@ -19,6 +19,7 @@
 // lens must be APPROVE; risk:high needs a panel at all (--no-review overrides, recorded). Afterwards it lists docs/code/ knowledge sections made stale by the merge.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { branchName, decisions, supersedeOld, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
@@ -66,6 +67,12 @@ if (existsSync(redFile) && !dry) {
   fail(`the base is red since the ${red.task} merge (${red.at}). Fix it, then run: node merge.mjs ${rootArg} --recheck`);
 }
 const t = loadBacklog(root)?.find(id) ?? fail(`unknown task ${id} in ${root}`);
+// Team mode: nothing merges locally. The PR is merged on GitHub (after a teammate's approval); pr.mjs land does it
+// (with the user's OK, which is why merge.mjs was called) and the bookkeeping. --dry-run only shows the PR status.
+if (devteam(root).team) {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "pr.mjs"), "land", root, t.id, ...(dry ? [] : ["--merge"])], { stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
 const wanted = branchArg ?? t.branch ?? fail(`${t.id} has no "Branch:" line; pass the branch`);
 const branch = branchName(root, wanted) ?? fail(`unknown branch ${wanted}`);
 const { base } = devteam(root);

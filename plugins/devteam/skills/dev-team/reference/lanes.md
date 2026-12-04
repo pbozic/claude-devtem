@@ -4,7 +4,7 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 
 ## New project ("new project X")
 
-1. Ask: folder (default: next to recent projects), client, one-line goal, **profile** (`profile.mjs list`: site, webapp, api, ios, blender; combine with `+`), git remote, tracker (local/Jira).
+1. Ask: **solo or team** (other developers work in the repo: then `reference/team.md` §Set-up decides which files are personal), folder (default: next to recent projects), client, one-line goal, **profile** (`profile.mjs list`: site, webapp, api, ios, blender; combine with `+`), git remote, tracker (local/Jira).
 2. `git init` with an initial commit. Copy `templates/docs/` → `docs/` (only the masters the profile uses), `templates/brand.json` + `logo.svg` → `docs/`, and `templates/AGENTS.md` → root. Append it to an existing `AGENTS.md`; `backlog init` also writes one, and nothing gets discarded.
 3. `backlog init "<X>" --defaults`. Run `backlog config set remoteOperations false`, and set statuses to `Backlog, To Do, In Progress, In Review, Done`.
 4. Add the `## Dev team` section to `CLAUDE.md`, `.devteam/` to `.gitignore`, then run `profile.mjs apply <root>` and commit (incl. `.claude/settings.json`, the only plugin file a project needs).

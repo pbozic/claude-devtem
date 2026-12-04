@@ -104,6 +104,13 @@ the "applies" paths, so the decision is enforced by a script, not remembered. Ot
   if (!o || !n) fail("usage: supersede <root> <old-id> <new-id>");
   setField(o, "status", `superseded by ${n.id}`);
   console.log(`${o.id} superseded by ${n.id}`);
+} else if (cmd === "pr-summary") {
+  // CI (team mode): markdown for the job summary: the records this PR adds or changes, so the reviewer sees what
+  // approving the PR decides. Usage: decisions.mjs pr-summary . origin/<base>
+  const ref = rest[0] ?? "origin/main";
+  const touched = lines(git(root, "diff", "--name-only", `${ref}...HEAD`, "--", "docs/decisions").out);
+  const ds = all.filter((d) => touched.includes(d.rel));
+  console.log(ds.length ? `### Decisions in this PR\n\n${ds.map((d) => `- **${d.id} ${d.title}** (${d.status}${d.supersedes ? `, supersedes ${d.supersedes}` : ""}): ${d.decision} — binding once this PR merges`).join("\n")}` : "No decision records changed in this PR.");
 } else if (cmd === "reviewed") {
   // The monthly look-back: the record still holds. (Only this metadata field changes; the decision itself never does.)
   for (const id of rest) setField(find(id), "reviewed", today), console.log(`${find(id).id} reviewed ${today}`);

@@ -23,7 +23,13 @@ const dt = devteam(root);
 const proj = projectAt(root);
 const out = [];
 const mode = proj ? run("projects.mjs", "mode", proj.slug)[0] : `${dt.mode} (not registered: projects.mjs add)`;
-out.push(`project  ${proj?.slug ?? root} | profile ${dt.profile} | mode ${mode} | control ${dt.control} | tracker ${dt.tracker ?? "local"} | review ${dt.review ?? "local"}`);
+out.push(`project  ${proj?.slug ?? root} | profile ${dt.profile} | mode ${mode} | control ${dt.control} | tracker ${dt.tracker ?? "local"} | review ${dt.review ?? "local"}${dt.team ? " | TEAM" : ""}`);
+// Team mode: pick up PRs merged on GitHub (UI or gh) first, so everything below reads the current base.
+if (dt.team) {
+  for (const l of run("pr.mjs", "sync", root)) out.push(`github   ${l}`);
+  const mates = run("pr.mjs", "team", root);
+  if (mates[0] && !/^no open/.test(mates[0])) out.push(`teammates ${mates.length} open PR(s) → pr.mjs team <root> (overlaps are flagged at pr.mjs open)`);
+}
 const red = join(root, ".devteam", "red.json");
 if (existsSync(red)) {
   const r = JSON.parse(readFileSync(red, "utf8"));

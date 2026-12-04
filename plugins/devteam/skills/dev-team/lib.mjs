@@ -46,11 +46,16 @@ export function verifyCommand(root) {
 }
 
 // CLAUDE.md "## Dev team" fields, keys lowercased ("base branch", "run/preview", ...), plus base/mode/control/run.
+// Team mode keeps the section in CLAUDE.local.md (gitignored, yours); CLAUDE.md's section is the solo/shared one.
+// Both are read; CLAUDE.local.md wins key by key.
+export const devteamFiles = (root) => ["CLAUDE.md", "CLAUDE.local.md"].map((n) => join(root, n));
 export function devteam(root) {
-  const f = join(root, "CLAUDE.md");
-  const sec = existsSync(f) ? (readFileSync(f, "utf8").split(/^## Dev team[^\S\n]*\r?$/m)[1] ?? "").split(/^## /m)[0] : "";
   const o = {};
-  for (const m of sec.matchAll(/^- ([^:\n]+):[^\S\n]*(.*?)\s*$/gm)) o[m[1].trim().toLowerCase()] = m[2];
+  for (const f of devteamFiles(root)) {
+    const sec = existsSync(f) ? (readFileSync(f, "utf8").split(/^## Dev team[^\S\n]*\r?$/m)[1] ?? "").split(/^## /m)[0] : "";
+    for (const m of sec.matchAll(/^- ([^:\n]+):[^\S\n]*(.*?)\s*$/gm)) o[m[1].trim().toLowerCase()] = m[2];
+  }
+  o.team = /^(yes|true|on)\b/i.test(o.team ?? "");
   const word = (v, d) => (v || d).split(/[\s|]/)[0];
   return {
     ...o,
