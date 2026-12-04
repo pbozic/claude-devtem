@@ -17,7 +17,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { decisions, git, help, lines, supersedeOld } from "./lib.mjs";
+import { decisions, git, help, lines, resolveConfirm, supersedeOld } from "./lib.mjs";
 
 help(import.meta.url);
 const argv = process.argv.slice(2);
@@ -128,7 +128,7 @@ the "applies" paths, so the decision is enforced by a script, not remembered. Ot
     if (d.status === "accepted" && d.reviewDue) out.push(`info  ${d.id}: accepted ${d.date}, not reviewed since: still right? decisions.mjs reviewed <root> ${d.id} (or supersede it)`);
     // --run: execute the confirm commands of accepted records (a FAIL means the code contradicts the decision).
     if (argv.includes("--run") && d.status === "accepted" && d.confirm) {
-      const r = spawnSync(process.execPath, [join(import.meta.dirname, "quiet.mjs"), "--tail", "10", "--cwd", root, "--", d.confirm], { encoding: "utf8" });
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, "quiet.mjs"), "--tail", "10", "--cwd", root, "--", resolveConfirm(d.confirm)], { encoding: "utf8" });
       if (r.status !== 0) out.push(`ERROR ${d.id}: violated: ${`${r.stdout}${r.stderr}`.trim().split(/\r?\n/).slice(0, 6).join(" | ")}`);
     }
   }

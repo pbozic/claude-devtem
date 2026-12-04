@@ -1,7 +1,7 @@
 // Shared helpers for the dev-team scripts (Node ESM, no dependencies). Not a CLI.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -185,6 +185,7 @@ export function loadBacklog(root) {
       unblocks_on: packet("Unblocks on"),
       branch: packet("Branch"),
       tour: packet("Tour"),
+      figma: (packet("Figma") ?? "").split(/[\s,]+/).filter((u) => /figma\.com\//.test(u)),
       ac: (body.match(/<!-- AC:BEGIN -->([\s\S]*?)<!-- AC:END -->/)?.[1].match(/^- \[/gm) ?? []).length,
       acs,
     };
@@ -407,3 +408,7 @@ export function supersedeOld(d, all) {
   writeFileSync(old.file, readFileSync(old.file, "utf8").replace(/^status:.*$/m, `status: superseded by ${d.id}`));
   return [old.id];
 }
+
+// Decision confirm commands may name a built-in check: "devteam:token-lint" (figma.mjs lint). Resolved next to this
+// file, so it works from the plugin kit and from the copy vendored into .github/devteam/ for CI.
+export const resolveConfirm = (cmd) => (cmd === "devteam:token-lint" ? `node "${join(skillDir, "figma.mjs").split(sep).join("/")}" lint .` : cmd);

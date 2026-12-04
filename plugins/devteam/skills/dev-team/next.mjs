@@ -88,6 +88,8 @@ function dispatch(t, m) {
   if (rules) p += ` Project rules: ${rules.replace(/"/g, "'")}`;
   const linked = [...new Map([...decisionsFor(root, [], t.id), ...(t.parent ? decisionsFor(root, [], t.parent) : [])].map((d) => [d.id, d])).values()];
   if (linked.length) p += ` Decisions: ${linked.map((d) => d.id).join(", ")}.`;
+  // Figma frames named in the packet: the agent looks at exactly these (via MCP or the cached picture + spec).
+  if (t.figma.length) p += ` Figma (${(dt["figma via"] || "auto").split(/\s/)[0]}): ${t.figma.join(" ")}.`;
   // Parallel work on the same story or slice: name it, so shared choices become one decision record, not two guesses.
   const sib = backlog.tickets.filter(
     (x) => x.id !== t.id && x.kind && x.kind !== "story" && (x.status === "in-progress" || batch.has(x.id)) && ((t.parent && x.parent === t.parent) || x.read.some((r) => t.read.includes(r))),

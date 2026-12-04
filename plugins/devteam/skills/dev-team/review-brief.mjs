@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { agentType, decisions, decisionsFor, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
+import { agentType, decisions, decisionsFor, resolveConfirm, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -278,7 +278,7 @@ const lensChecks = {
 const allowed = profile.lenses ?? ["code", "security", "ui", "data", "perf", "visual", "3d"];
 const trig = {
   security: primary === "code" && (secFiles.length > 0 || tier === "high"),
-  ui: primary === "code" && uiFiles.length > 0,
+  ui: primary === "code" && (uiFiles.length > 0 || t.figma.length > 0),
   data: primary !== "visual" && dataFiles.length > 0,
   perf: primary === "code" && perfFiles.length > 0 && (mode === "full" || tier === "high"),
 };
@@ -358,7 +358,7 @@ if (!gate && gateCwd && (verify || confirms.length) && !args.includes("--no-gate
     parts.push(`${r.stdout ?? ""}${r.stderr ?? ""}`.trim());
   }
   for (const d of confirms) {
-    const r = runQ(d.confirm);
+    const r = runQ(resolveConfirm(d.confirm));
     if (r.status !== 0) (ok = false), parts.push(`DECISION ${d.id} VIOLATED (${d.decision || d.title}): ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim()}`);
   }
   gate = { hash: allHash, ok, cmd: [verify, ...confirms.map((d) => `confirm ${d.id}`)].filter(Boolean).join(" + "), at: new Date().toISOString() };
@@ -429,6 +429,20 @@ if (gateOnly && !args.includes("--panel")) {
   process.exit(0);
 }
 
+// Figma frames the task names: make sure their picture + spec are cached (FIGMA_TOKEN set), for the UI lens.
+const uiReviewed = lenses.some((l) => l.lens === "ui") || folded.includes("ui") || primary === "visual";
+let frames = [];
+if (t.figma.length && uiReviewed) {
+  if (process.env.FIGMA_TOKEN) spawnSync(process.execPath, [join(kit, "figma.mjs"), "pull", root, ...t.figma], { encoding: "utf8" });
+  const idxF = join(root, ".devteam", "figma", "index.json");
+  const idx = existsSync(idxF) ? JSON.parse(readFileSync(idxF, "utf8")) : {};
+  frames = t.figma.map((u) => {
+    const m = u.match(/figma\.com\/(?:design|file|proto)\/([A-Za-z0-9]+)[^?]*\?.*?node-id=([0-9]+[-:][0-9]+)/);
+    const e = m && idx[`${m[1]}:${m[2].replace("-", ":")}`];
+    return e ? `- ${u}: picture ${join(root, ".devteam", "figma", `${e.slug}.png`)}, spec ${join(root, ".devteam", "figma", `${e.slug}.spec.md`)}` : `- ${u} (not cached: FIGMA_TOKEN unset; compare against the implementer's notes)`;
+  });
+}
+
 // --- Write one brief per lens -------------------------------------------------------------------------------
 const refsFor = (lens) => {
   if (lens === primary) return t.read;
@@ -464,6 +478,8 @@ for (const l of lenses) {
   if (isPrimary) b.push(`\nAcceptance criteria:\n${t.acs.map((a, i) => `${i + 1}. ${a}`).join("\n") || "- (none in the task)"}`);
   b.push(`\nCheck (this lens only${ot.length ? `; ${ot.join(", ")} ${ot.length > 1 ? "are" : "is"} reviewed separately` : ""}):\n${checks.map((c, i) => `${i + 1}. ${c}`).join("\n")}`);
   if (refs.length) b.push(`\nNamed files (the contract/slices it implements): ${refs.join(", ")}`);
+  if (frames.length && (l.lens === "ui" || (isPrimary && (folded.includes("ui") || primary === "visual"))))
+    b.push(`\nDesign frames (the source of truth for layout, spacing, type and color; token names in each spec, "!value" = off-scale):\n${frames.join("\n")}\nCompare: one screenshot of the built page at each frame's width (Playwright script, ≤2 screenshots), next to the picture. Spacing, type and color must use the spec's token names, not near values.`);
   const inForce = decisionsFor(root, l.files, t.id).filter((d) => !adrFiles.includes(d.rel));
   if (inForce.length)
     b.push(`\nDecisions in force for these files: the diff must not contradict them (a contradiction is a blocker unless the diff adds a proposed record superseding it):\n${inForce.map((d) => `- ${d.id} (${d.status}): ${d.decision || d.title}`).join("\n")}`);

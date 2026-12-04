@@ -23,6 +23,9 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 - Stack: <one line>
 - Run/preview: <command or URL>
 - Rules: <project rules for every agent, or -> ; add "- Rules <agent>: …" lines for one role
+- Design source: <mockups (default) | figma <file url>>
+- Figma via: <auto | mcp | script> (auto: Figma's MCP server when the agent has it, else figma.mjs)
+- Token lint ignore: <optional globs the token lint skips>
 - Security checks: <optional command for the security gate, e.g. semgrep / npm audit; default: audit + semgrep if installed>
 - Verify: <one command: tests + lint + types> (used by the review gate, the done-hook and merge.mjs; default package.json verify/test)
 - Docs artifact: <url or ->

@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+// Figma for agents without browsing the file: the frames a task names, cached as a picture + a token-named spec.
+//   node figma.mjs pull <root> <frame-url…> [--force]  PNG (2x) + spec per frame → .devteam/figma/<slug>.png|.spec.md
+//   node figma.mjs tokens <root> <file-url>            Figma variables → docs/design/tokens.json (Variables API: Enterprise)
+//   node figma.mjs tokens <root> --from <export.json>  or normalize an export (W3C/Tokens Studio/"variables to JSON")
+//   node figma.mjs lint <root> [path…]                 raw px/rem/hex in styles (not via a token) → file:line, exit 1
+//   node figma.mjs list <root>                         cached frames
+// Needs FIGMA_TOKEN (a personal access token, read-only file scope) for pull/tokens-from-Figma. lint needs nothing.
+// The spec names values by token: "gap space/4 (16)", "font body-lg (18/28 500)", "color text/primary"; a value with
+// no token is marked "!13px" (off the scale: ask the designer, never invent). Token names come from Figma's bound
+// variables when the API exposes them (Enterprise), else by matching values against docs/design/tokens.json.
+// Lint: style files and markup (css, scss, less, vue, svelte, astro, jsx, tsx, html) under src/ app/ components/
+// pages/ (or the given paths); token definition files (tokens.*, *.tokens.*, tailwind.config.*, theme.*,
+// variables.*) and CLAUDE.md "- Token lint ignore: <globs>" are skipped. Allowed: 0, 1px/2px hairlines, %, auto.
+// Use it as a decision's confirm command: "confirm: devteam:token-lint".
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { devteam, globRe, help } from "./lib.mjs";
+
+help(import.meta.url);
+const args = process.argv.slice(2);
+const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
+const [cmd, rootArg, ...rest] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--from");
+const fail = (m) => (console.error(m), process.exit(1));
+if (!cmd || !rootArg) fail("usage: figma.mjs pull|tokens|lint|list <root> …   (--help)");
+const root = resolve(rootArg);
+const cacheDir = join(root, ".devteam", "figma");
+const tokensFile = join(root, "docs", "design", "tokens.json");
+
+// --- Tokens ---------------------------------------------------------------------------------------------------------
+const px = (v) => {
+  const m = String(v).trim().match(/^(-?[\d.]+)(px|rem)?$/);
+  return m ? Number(m[1]) * (m[2] === "rem" ? 16 : 1) : null;
+};
+const hex = (c) => {
+  if (!c) return null;
+  const to = (n) => Math.round(n * 255).toString(16).padStart(2, "0");
+  if (typeof c === "object" && "r" in c) return `#${to(c.r)}${to(c.g)}${to(c.b)}${c.a !== undefined && c.a < 1 ? to(c.a) : ""}`;
+  const s = String(c).trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(s)) return `#${[...s.slice(1)].map((x) => x + x).join("")}`;
+  if (/^#[0-9a-f]{8}$/.test(s)) return s.endsWith("ff") ? s.slice(0, 7) : s;
+  return /^#[0-9a-f]{6}$/.test(s) ? s : null;
+};
+const kindOf = (name, value) => {
+  const n = name.toLowerCase();
+  if (hex(value)) return "color";
+  if (/radius|rounded|corner/.test(n)) return "radius";
+  if (/font.?size|text.?size|^font\/|^type\/|typo/.test(n)) return "font";
+  if (/line.?height|leading/.test(n)) return "line";
+  if (/space|spacing|gap|pad|margin|inset|size\//.test(n)) return "spacing";
+  return px(value) !== null ? "spacing" : "other";
+};
+function loadTokens() {
+  if (!existsSync(tokensFile)) return null;
+  const t = JSON.parse(readFileSync(tokensFile, "utf8"));
+  const by = { color: new Map(), radius: new Map(), font: new Map(), line: new Map(), spacing: new Map() };
+  for (const [name, d] of Object.entries(t)) {
+    const v = d.value ?? d;
+    const k = d.type ?? kindOf(name, v);
+    if (k === "color" && hex(v)) by.color.set(hex(v), name);
+    else if (by[k] && px(v) !== null && !by[k].has(px(v))) by[k].set(px(v), name);
+  }
+  return by;
+}
+// Flatten an export: W3C ({a:{b:{$value}}}), Tokens Studio ({value,type}), or flat {name: value}.
+function flatten(obj, pre = "", out = {}) {
+  for (const [k, v] of Object.entries(obj)) {
+    const name = pre ? `${pre}/${k}` : k;
+    if (v && typeof v === "object" && ("$value" in v || "value" in v)) {
+      const val = v.$value ?? v.value;
+      if (typeof val !== "object") out[name] = { value: String(val), type: kindOf(name, val) };
+    } else if (v && typeof v === "object") flatten(v, name, out);
+    else if (typeof v !== "object") out[name] = { value: String(v), type: kindOf(name, v) };
+  }
+  return out;
+}
+
+// --- Figma API ------------------------------------------------------------------------------------------------------
+const parseUrl = (u) => {
+  const m = String(u).match(/figma\.com\/(?:design|file|proto)\/([A-Za-z0-9]+)[^?]*(?:\?.*?node-id=([0-9]+[-:][0-9]+))?/);
+  return m ? { key: m[1], node: m[2]?.replace("-", ":") } : null;
+};
+async function api(path) {
+  const token = process.env.FIGMA_TOKEN || fail("FIGMA_TOKEN is not set (Figma → Settings → Security → personal access token, read-only file scope)");
+  const r = await fetch(`https://api.figma.com/v1/${path}`, { headers: { "X-Figma-Token": token } });
+  if (!r.ok) return { error: `${r.status} ${(await r.text()).slice(0, 160)}` };
+  return r.json();
+}
+
+// --- Spec: a compact, token-named outline of one frame ---------------------------------------------------------------
+function spec(node, tok, vars) {
+  const out = [];
+  let count = 0;
+  const name = (kind, v, bound) => {
+    if (bound && vars?.[bound]) return `${vars[bound]}`;
+    if (v === undefined || v === null) return null;
+    if (kind === "color") return tok?.color.get(v) ?? `!${v}`;
+    const n = Math.round(v * 100) / 100;
+    if (n === 0) return "0";
+    const t = tok?.[kind]?.get(n);
+    return t ? `${t} (${n})` : `!${n}px`;
+  };
+  const fill = (n, key = "fills") => {
+    const f = (n[key] ?? []).find((x) => x.visible !== false && x.type === "SOLID");
+    if (!f) return null;
+    const c = hex({ ...f.color, a: (f.opacity ?? 1) * (f.color?.a ?? 1) });
+    return name("color", c, n.boundVariables?.[key]?.[0]?.id);
+  };
+  const walk = (n, depth) => {
+    if (n.visible === false || count > 150) return;
+    count++;
+    const b = n.absoluteBoundingBox;
+    const bits = [`${n.type === "TEXT" ? "Text" : n.type === "INSTANCE" ? "Instance" : n.type === "COMPONENT" ? "Component" : "Box"} "${n.name}"`];
+    if (b) bits.push(`${Math.round(b.width)}×${Math.round(b.height)}`);
+    if (n.layoutMode && n.layoutMode !== "NONE") {
+      bits.push(n.layoutMode === "HORIZONTAL" ? "row" : "col");
+      if (n.itemSpacing) bits.push(`gap ${name("spacing", n.itemSpacing, n.boundVariables?.itemSpacing?.id)}`);
+      const p = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"].map((k) => name("spacing", n[k] ?? 0, n.boundVariables?.[k]?.id));
+      if (p.some((x) => x !== "0")) bits.push(`pad ${new Set(p).size === 1 ? p[0] : p.join(" ")}`);
+      if (n.primaryAxisAlignItems && n.primaryAxisAlignItems !== "MIN") bits.push(`justify ${n.primaryAxisAlignItems.toLowerCase()}`);
+      if (n.counterAxisAlignItems && n.counterAxisAlignItems !== "MIN") bits.push(`align ${n.counterAxisAlignItems.toLowerCase()}`);
+    }
+    if (n.cornerRadius) bits.push(`radius ${name("radius", n.cornerRadius, n.boundVariables?.topLeftRadius?.id)}`);
+    const bg = n.type !== "TEXT" && fill(n);
+    if (bg) bits.push(`bg ${bg}`);
+    const st = fill(n, "strokes");
+    if (st && n.strokeWeight) bits.push(`border ${n.strokeWeight}px ${st}`);
+    if ((n.effects ?? []).some((e) => e.visible !== false && /SHADOW/.test(e.type))) bits.push("shadow");
+    if (n.type === "TEXT") {
+      const s = n.style ?? {};
+      const fs = name("font", s.fontSize, n.boundVariables?.fontSize?.[0]?.id ?? n.boundVariables?.fontSize?.id);
+      bits.push(`font ${fs} ${s.fontFamily ?? ""} ${s.fontWeight ?? ""}${s.lineHeightPx ? ` lh ${Math.round(s.lineHeightPx)}` : ""}`.replace(/\s+/g, " ").trim());
+      const c = fill(n);
+      if (c) bits.push(`color ${c}`);
+      bits.push(`"${String(n.characters ?? "").replace(/\s+/g, " ").slice(0, 90)}"`);
+    }
+    out.push(`${"  ".repeat(depth)}${bits.join(" · ")}`);
+    if (n.type !== "TEXT" && n.type !== "INSTANCE" && depth < 7) for (const c of n.children ?? []) walk(c, depth + 1);
+    else if (n.type === "INSTANCE" && depth < 7) for (const c of (n.children ?? []).filter((c) => c.type === "TEXT")) walk(c, depth + 1);
+  };
+  walk(node, 0);
+  if (count > 150) out.push("… (truncated at 150 nodes: name a smaller frame)");
+  return out;
+}
+
+const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+const indexFile = join(cacheDir, "index.json");
+const loadIndex = () => (existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : {});
+
+if (cmd === "pull") {
+  const urls = rest.filter((u) => parseUrl(u)?.node);
+  if (!urls.length) fail("give frame URLs with ?node-id= (right-click the frame in Figma → Copy link)");
+  mkdirSync(cacheDir, { recursive: true });
+  const idx = loadIndex();
+  const tok = loadTokens();
+  if (!tok) console.log("no docs/design/tokens.json: values stay raw (run figma.mjs tokens first)");
+  const byKey = {};
+  for (const u of urls) (byKey[parseUrl(u).key] ??= []).push(u);
+  for (const [key, list] of Object.entries(byKey)) {
+    const meta = await api(`files/${key}?depth=1`);
+    if (meta.error) fail(`Figma file ${key}: ${meta.error}`);
+    const ids = list.map((u) => parseUrl(u).node);
+    const todo = ids.filter((id) => args.includes("--force") || idx[`${key}:${id}`]?.version !== meta.version);
+    for (const id of ids.filter((x) => !todo.includes(x))) console.log(`cached  ${idx[`${key}:${id}`].slug} (file unchanged)`);
+    if (!todo.length) continue;
+    const nodes = await api(`files/${key}/nodes?ids=${encodeURIComponent(todo.join(","))}`);
+    if (nodes.error) fail(`nodes: ${nodes.error}`);
+    const imgs = await api(`images/${key}?ids=${encodeURIComponent(todo.join(","))}&format=png&scale=2`);
+    // Bound variable names: only with the Variables API (Enterprise); otherwise matched by value.
+    const vr = await api(`files/${key}/variables/local`);
+    const vars = vr.error ? null : Object.fromEntries(Object.values(vr.meta?.variables ?? {}).map((v) => [v.id, v.name]));
+    for (const id of todo) {
+      const doc = nodes.nodes?.[id]?.document;
+      if (!doc) {
+        console.log(`missing ${id}: not in file ${key}`);
+        continue;
+      }
+      const slug = slugOf(`${meta.name}-${doc.name}-${id.replace(":", "-")}`);
+      const png = imgs.images?.[id];
+      if (png) writeFileSync(join(cacheDir, `${slug}.png`), Buffer.from(await (await fetch(png)).arrayBuffer()));
+      const lines = spec(doc, tok, vars);
+      const off = lines.join("\n").match(/!#?[\w.]+/g) ?? [];
+      writeFileSync(
+        join(cacheDir, `${slug}.spec.md`),
+        `# ${doc.name} (${meta.name})\nSource: https://www.figma.com/design/${key}?node-id=${id.replace(":", "-")} · file version ${meta.version} · ${new Date().toISOString().slice(0, 10)}\nPicture: ${slug}.png (2x). Token names come from ${vars ? "Figma variables" : "docs/design/tokens.json (matched by value)"}; "!value" = off the token scale: ask, don't invent.\n\n${lines.join("\n")}\n`,
+      );
+      idx[`${key}:${id}`] = { slug, url: `https://www.figma.com/design/${key}?node-id=${id.replace(":", "-")}`, version: meta.version, at: new Date().toISOString() };
+      console.log(`pulled  ${slug}: .devteam/figma/${slug}.png + .spec.md (${lines.length} nodes${off.length ? `, ${off.length} off-scale value(s)` : ""})`);
+    }
+  }
+  writeFileSync(indexFile, JSON.stringify(idx, null, 1));
+} else if (cmd === "tokens") {
+  let flat;
+  if (opt("--from")) flat = flatten(JSON.parse(readFileSync(resolve(opt("--from")), "utf8")));
+  else {
+    const p = parseUrl(rest[0] ?? "") ?? fail("give the Figma file URL, or --from <export.json>");
+    const vr = await api(`files/${p.key}/variables/local`);
+    if (vr.error)
+      fail(`Variables API unavailable (${vr.error.slice(0, 60)}): it needs Figma Enterprise. Instead: (a) with the Figma MCP server, ask the design lead to run get_variable_defs on the token frames and write docs/design/tokens.json as {"name": {"value": "16px", "type": "spacing"}}, or (b) export variables with a Figma plugin (W3C or Tokens Studio JSON) and run: figma.mjs tokens <root> --from export.json`);
+    const vs = Object.values(vr.meta?.variables ?? {});
+    const cols = vr.meta?.variableCollections ?? {};
+    flat = {};
+    for (const v of vs) {
+      const mode = cols[v.variableCollectionId]?.defaultModeId;
+      const val = v.valuesByMode?.[mode];
+      if (val === undefined || typeof val === "object" && !("r" in val)) continue;
+      const value = typeof val === "object" ? hex(val) : v.resolvedType === "FLOAT" ? `${val}px` : String(val);
+      flat[v.name] = { value, type: kindOf(v.name, value) };
+    }
+  }
+  mkdirSync(join(root, "docs", "design"), { recursive: true });
+  writeFileSync(tokensFile, `${JSON.stringify(flat, null, 1)}\n`);
+  const n = Object.values(flat).reduce((a, d) => ((a[d.type] = (a[d.type] ?? 0) + 1), a), {});
+  console.log(`wrote docs/design/tokens.json: ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(", ")} (commit it; generate CSS variables / Tailwind theme from it)`);
+} else if (cmd === "lint") {
+  const dt = devteam(root);
+  const ignore = (dt["token lint ignore"] ?? "").split(/[,\s]+/).filter(Boolean).map(globRe);
+  const DEF = /(^|\/)(tokens?|[\w-]+\.tokens|tailwind\.config|theme|variables|design-tokens)\.[\w.]+$/i;
+  const EXT = /\.(css|scss|sass|less|vue|svelte|astro|jsx|tsx|html)$/i;
+  const starts = rest.length ? rest : ["src", "app", "components", "pages", "styles"].filter((d) => existsSync(join(root, d)));
+  const files = [];
+  const walk = (p) => {
+    const f = join(root, p);
+    if (!existsSync(f)) return;
+    if (statSync(f).isDirectory()) {
+      for (const n of readdirSync(f)) if (!/^(node_modules|dist|build|\.next|\.git|coverage)$/.test(n)) walk(`${p}/${n}`);
+    } else if (EXT.test(p)) files.push(p.replace(/^\.\//, ""));
+  };
+  starts.forEach(walk);
+  const hits = [];
+  // Raw lengths in declarations / inline styles / Tailwind arbitrary values, and raw colors. 0, 1–2px and % pass.
+  const LEN = /(?:(?:margin|padding|gap|row-gap|column-gap|font-size|line-height|border-radius|top|left|right|bottom|width|height|inset|letter-spacing)\s*:\s*[^;"'}{]*?|\b(?:p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|text|leading|rounded|space-x|space-y|w|h|top|left|right|bottom|inset|tracking)-\[)(-?\d*\.?\d+)(px|rem)\b/gi;
+  const COL = /(?:color|background|background-color|border(?:-\w+)?-color|fill|stroke|outline-color)\s*:\s*[^;"'}{]*?(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))|\b(?:bg|text|border|fill|stroke|from|to|via)-\[(#[0-9a-f]{3,8}|rgba?\([^\]]*\))\]/gi;
+  for (const f of files) {
+    if (DEF.test(f) || ignore.some((re) => re.test(f))) continue;
+    readFileSync(join(root, f), "utf8")
+      .split(/\r?\n/)
+      .forEach((l, i) => {
+        if (/token-lint:\s*ignore/.test(l) || /var\(--/.test(l) && !/#[0-9a-f]{3,8}\b/i.test(l.replace(/var\([^)]*\)/g, ""))) return;
+        for (const m of l.matchAll(LEN)) {
+          const v = Number(m[1]) * (m[2] === "rem" ? 16 : 1);
+          if (v !== 0 && Math.abs(v) > 2) hits.push(`${f}:${i + 1} raw ${m[1]}${m[2]}`);
+        }
+        for (const m of l.matchAll(COL)) hits.push(`${f}:${i + 1} raw color ${m[1] ?? m[2]}`);
+        // JSX/inline style objects: fontSize: "18px", padding: 12, color: "#333"
+        for (const m of l.matchAll(/\b(?:margin|padding|gap|rowGap|columnGap|fontSize|lineHeight|borderRadius|letterSpacing)\w*\s*:\s*["'`]?(-?\d*\.?\d+)(px|rem)?["'`]?\s*[,}]/g)) {
+          const v = Number(m[1]) * (m[2] === "rem" ? 16 : 1);
+          if (v !== 0 && Math.abs(v) > 2 && !(m[1] && !m[2] && /lineHeight/.test(m[0]))) hits.push(`${f}:${i + 1} raw ${m[1]}${m[2] ?? ""} (style object)`);
+        }
+        for (const m of l.matchAll(/\b(?:color|background(?:Color)?|borderColor|fill|stroke)\s*:\s*["'`](#[0-9a-f]{3,8}|rgba?\([^)]*\))["'`]/gi)) hits.push(`${f}:${i + 1} raw color ${m[1]} (style object)`);
+      });
+  }
+  if (hits.length) {
+    console.log(`${hits.length} raw value(s) outside the tokens (use the token, or add "token-lint: ignore" with a reason):\n${hits.slice(0, 40).join("\n")}${hits.length > 40 ? `\n… ${hits.length - 40} more` : ""}`);
+    process.exit(1);
+  }
+  console.log(`token lint ok (${files.length} file(s))`);
+} else if (cmd === "spec") {
+  // Offline: the spec of a saved node JSON (a Figma /nodes "document", or what an MCP call returned as JSON).
+  const doc = JSON.parse(readFileSync(resolve(opt("--from") ?? fail("usage: spec <root> --from node.json")), "utf8"));
+  console.log(spec(doc.document ?? doc, loadTokens(), null).join("\n"));
+} else if (cmd === "list") {
+  const idx = loadIndex();
+  console.log(Object.values(idx).map((e) => `${e.slug}  ${e.url}  (${e.at.slice(0, 10)})`).join("\n") || "no frames cached");
+} else fail(`unknown command ${cmd}`);

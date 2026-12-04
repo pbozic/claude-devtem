@@ -54,6 +54,7 @@ function data() {
   const runs = loadRuns(root);
   const media = mediaFiles();
   const decs = decisions(root);
+  const figmaIdx = (() => { const f = join(root, ".devteam", "figma", "index.json"); return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {}; })();
   const work = (bk?.tickets ?? []).filter((t) => t.kind && t.kind !== "story");
   const done = (id) => bk.byId.get(id)?.status === "done";
   const tasks = work.map((t) => {
@@ -91,6 +92,11 @@ function data() {
       },
       brief: brief ? { path: rel(briefFile), tldr } : null,
       decisions: decs.filter((d) => d.tasks.some((x) => x.toLowerCase() === t.id.toLowerCase())).map((d) => ({ id: d.id, title: d.title, status: d.status })),
+      figma: t.figma.map((u) => {
+        const m = u.match(/figma\.com\/(?:design|file|proto)\/([A-Za-z0-9]+)[^?]*\?.*?node-id=([0-9]+[-:][0-9]+)/);
+        const e = m && figmaIdx[`${m[1]}:${m[2].replace("-", ":")}`];
+        return { url: u, png: e ? `.devteam/figma/${e.slug}.png` : null };
+      }),
       media: media.filter((m) => re.test(m.path)).sort((a, b) => b.mtime - a.mtime).slice(0, 12).map((m) => m.path),
     };
   });
@@ -149,7 +155,8 @@ if(t.brief)h+='<h3>Brief</h3>'+esc(t.brief.tldr||"(not filled yet)")+' · <a hre
 if(t.tour)h+='<h3>Code tour</h3>'+esc(t.tour).split(";").map(s=>s.trim()).filter(Boolean).join("<br>");
 if(t.decisions.length)h+='<h3>Decisions</h3>'+t.decisions.map(d=>esc(d.id+' '+d.title+' ('+d.status+')')).join("<br>");
 if(t.accepted)h+='<h3>Accepted</h3><code>'+esc(t.accepted)+'</code>';
-if(t.media.length)h+='<h3>Media</h3>'+mediaHtml(t.media);
+if(t.figma.length)h+='<h3>Design (Figma)</h3>'+t.figma.map(f=>f.png?'<a href="'+esc(f.url)+'" target="_blank">frame</a>'+mediaHtml([f.png]):'<a href="'+esc(f.url)+'" target="_blank">'+esc(f.url)+'</a> <span class="dim">(not cached: figma.mjs pull)</span>').join("");
+if(t.media.length)h+='<h3>'+(t.figma.length?'Build':'Media')+'</h3>'+mediaHtml(t.media);
 el.innerHTML=h;el.style.display="block"}
 function render(){const m=D.project;document.getElementById("meta").textContent=m.profile+' · '+m.mode+' · control '+m.control+' · '+D.tasks.length+' tasks · '+Math.round(D.tokens/1000)+'k tokens · updated '+new Date(m.generated).toLocaleTimeString();
 document.getElementById("red").innerHTML=D.red?'<span class="pill changes">RED BASE since '+esc(D.red.task)+'</span>':'';

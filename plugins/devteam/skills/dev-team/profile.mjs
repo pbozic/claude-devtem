@@ -39,7 +39,7 @@ function applyTeam(root, dt) {
   // CI: verify + every decision's confirm command, on every PR. Vendored scripts: teammates need no plugin.
   const vend = join(root, ".github", "devteam");
   mkdirSync(vend, { recursive: true });
-  for (const n of ["lib.mjs", "decisions.mjs", "quiet.mjs"]) copyFileSync(join(skillDir, n), join(vend, n));
+  for (const n of ["lib.mjs", "decisions.mjs", "quiet.mjs", "figma.mjs"]) copyFileSync(join(skillDir, n), join(vend, n));
   const verify = verifyCommand(root);
   const pkg = existsSync(join(root, "package.json"));
   const install = existsSync(join(root, "pnpm-lock.yaml")) ? "corepack enable && pnpm install --frozen-lockfile" : existsSync(join(root, "yarn.lock")) ? "corepack enable && yarn install --immutable" : existsSync(join(root, "package-lock.json")) ? "npm ci" : "npm install";

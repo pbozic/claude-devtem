@@ -16,6 +16,7 @@ Kit = this skill's folder. Run scripts with `node <kit>/<script>`; each has `--h
 | `review-brief.mjs <root> <id>` | review panel: gate, lens dispatch lines; `--collect`, `--approve <lens>`, `--grade`, `--stats` |
 | `brief.mjs <root> <id>` | the human brief + knowledge-agent line |
 | `merge.mjs <root> <id>` | merge (needs panel APPROVE; risk:high needs a brief; accepts the decision records the branch proposed) |
+| `figma.mjs` | Figma: `pull <frame urls>` (cached picture + token-named spec), `tokens`, `lint` (raw values outside tokens; confirm `devteam:token-lint`) |
 | `dashboard.mjs <root> [--serve]` | **for the user only** (never read it yourself): live pipeline board with reviews, decisions, media. Offer it once per session; it costs you nothing |
 | `decisions.mjs` | decision records `docs/decisions/`: `new`, `list`, `for <paths>`, `accept`/`reject`, `supersede`, `check`, `index` |
 | `backlog.mjs <root>` | validate; `--status` writes docs 90–92 |

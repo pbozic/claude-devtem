@@ -18,7 +18,7 @@ The goal is several specialised reviewers for the context cost of one: every bri
 | Lens | Triggers on | Checks |
 |---|---|---|
 | security | auth/session/token, payments, webhooks, secrets, permissions/RLS, uploads, headers, API routes, dependency manifests; always at risk:high | authz server-side, input validation, secrets/PII, headers, dependency risk |
-| ui | components/pages/views/templates, CSS, `.tsx`, SwiftUI views | mockup/slice match, tokens, states, a11y, responsive (iOS: VoiceOver, Dynamic Type) |
+| ui | components/pages/views/templates, CSS, `.tsx`, SwiftUI views, or Figma frames in the task | mockup/slice match, tokens, states, a11y, responsive (iOS: VoiceOver, Dynamic Type) |
 | data | migrations, schema, prisma, SQL, models | reversible, constraints/indexes, backfill/locks, generated client in sync |
 | perf | routes/services/queries/pages, bundler config; only in full mode or at risk:high | N+1/unbounded queries, hot loops, bundle/assets, caching |
 
