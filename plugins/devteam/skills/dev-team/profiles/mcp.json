@@ -1,7 +1,0 @@
-{
-  "_doc": "MCP servers agents can get per profile (profile \"mcp\": { agent: [server] }). Inline entries connect only while that agent runs, never in the main session. A name not listed here is a reference to a server the user already configured (e.g. \"github\", \"supabase\"). \"for\" is documentation only.",
-  "playwright": { "type": "stdio", "command": "npx", "args": ["-y", "@playwright/mcp@latest", "--headless", "--isolated"], "for": "browser checks via the accessibility snapshot, console and network: cheaper than screenshots" },
-  "xcodebuild": { "type": "stdio", "command": "npx", "args": ["-y", "xcodebuildmcp@latest"], "for": "build, test, run and inspect on the iOS simulator" },
-  "blender": { "type": "stdio", "command": "uvx", "args": ["blender-mcp"], "for": "live scene inspection in a running Blender with the blender-mcp add-on; headless bpy scripts stay the default" },
-  "context7": { "type": "http", "url": "https://mcp.context7.com/mcp", "for": "current library and framework docs" }
-}

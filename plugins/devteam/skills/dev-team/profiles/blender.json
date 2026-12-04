@@ -47,10 +47,5 @@
   "lenses": [
     "3d",
     "visual"
-  ],
-  "mcp": {
-    "3d-artist": [
-      "blender"
-    ]
-  }
+  ]
 }

@@ -2,7 +2,7 @@
 name: knowledge-agent
 description: "Read-only on source: semantic review briefs, docs/code knowledge layer, explain/quiz, adopt baseline."
 model: sonnet
-tools: Read, Grep, Glob, Bash, Write, Edit, Skill
+tools: Read, Grep, Glob, Bash, Write, Edit
 maxTurns: 60
 ---
 

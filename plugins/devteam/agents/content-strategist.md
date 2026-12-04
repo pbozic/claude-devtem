@@ -2,7 +2,9 @@
 name: content-strategist
 description: "Final copy, SEO meta, legal drafts and the editor guide."
 model: sonnet
-tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch, Skill
+tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch
+skills:
+  - devteam-brand:brand
 maxTurns: 60
 ---
 

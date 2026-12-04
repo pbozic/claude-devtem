@@ -6,7 +6,7 @@
     {
       "name": "devteam",
       "source": "./plugins/devteam",
-      "description": "Studio workflow for any project type: 14 role subagents (incl. knowledge agent, engineer, 3d-artist, lens reviewer), dev-team playbook, project profiles, risk tiers, semantic briefs, review panel with a checks gate, per-project agent profiles (scoped MCP/skills), token-saving hooks, Backlog.md tracker."
+      "description": "Studio workflow for any project type: 14 role subagents (incl. knowledge agent, engineer, 3d-artist, lens reviewer), dev-team playbook, project profiles, risk tiers, semantic briefs, review panel with a checks gate, self-contained agent profiles, token-saving hooks, Backlog.md tracker."
     },
     { "name": "devteam-core", "source": "./plugins/devteam-core", "description": "Core engineering skills for every profile (ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop)." },
     { "name": "devteam-web", "source": "./plugins/devteam-web", "description": "Web design and frontend skills (site, webapp profiles)." },

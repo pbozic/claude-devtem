@@ -27,14 +27,15 @@ The goal is several specialised reviewers for the context cost of one: every bri
 
 Visual QA on the base branch, the knowledge brief and story QA stay separate checks, and each runs once.
 
-## Agent profiles (`profile.mjs agents`)
+## Agent profiles (all in the plugin)
 
-Each role is its own agent with its own tools, MCP servers, skills and rules:
-- **Source**: the profile JSON (`mcp`, `skills`, `rules` per agent; `kind:<k>` skills go to the agent that owns the kind, `kind:bug` to every implementer, `lens:<l>` to the reviewer), then `.claude/devteam-agents.json` for this project (`mcp`/`skills` replace, `rules` add).
-- **MCP**: names in `profiles/mcp.json` (playwright, xcodebuild, blender, context7) are defined inline in the generated agent. They connect only while that agent runs and never load in your session. Any other name reuses a server the user already configured (shared connection). The agent's `tools` gets `mcp__<name>__*`. Agents without one get no MCP tools at all.
-- **Skills**: pack skills of ≤8 KB are preloaded (≤16 KB in total). External or big skills stay on demand through the Skill tool. An agent with no skills loses the Skill tool and its listing.
-- **Output**: `.claude/agents/devteam-<agent>.md`, generated per machine and gitignored, because MCP launchers differ by OS (`cmd /c npx` on Windows). Commit the inputs: the profile and `.claude/devteam-agents.json`. Plugin agents can't scope MCP servers, which is why these are project agents. **MCP needs a trusted folder**: Claude Code skips an agent's MCP servers until the project has been opened once and the trust prompt accepted. The dispatch scripts use `devteam-<agent>` whenever the file exists. Re-run after a plugin update, a profile change or on a new machine: `resume.mjs` flags stale or missing ones.
-- **Planners** assign by the roster: `profile.mjs show <profile>` lists each agent's kinds, MCP servers and skills.
+Each role is a plugin agent (`devteam:<role>`). Its own file holds its tools, preloaded skills and playbook, so a project needs no agent files:
+- **Preloaded** where the role is fixed: 3d-artist ← blender-bpy, backend-dev ← migration, content-strategist ← brand. These agents have no Skill tool and see no skill listing. Agents with no skills (product-manager, discovery-analyst, image-generator, knowledge-agent) have no Skill tool either.
+- **On demand** where it depends on the profile: the prompt's `Skills:` line (from the profile: `<agent>`, `kind:<k>`, `lens:<l>`) names the only ones to use. The listing they see is limited to the packs enabled for the project.
+- **No MCP servers**: agents use CLIs through Bash (Playwright scripts from webapp-testing, `xcodebuild`/`simctl`, `blender -b`). That costs zero context and works in the cloud and on any machine.
+- **Project rules**: CLAUDE.md `## Dev team` `- Rules: …` (every agent) and `- Rules <agent>: …` (one role, e.g. `- Rules ui-designer: colors and sizes only from design/tokens.json`). `next.mjs` puts them in the dispatch prompt, and review briefs check the diff against them.
+- **Planners** assign by the roster: `profile.mjs show <profile>` lists each agent's kinds and skills.
+- **The one project file** is `.claude/settings.json` from `profile.mjs apply`: `enabledPlugins` (this profile's packs) plus `extraKnownMarketplaces` (new machines and cloud sessions install the plugin from it).
 
 ## Hooks (plugin, automatic)
 

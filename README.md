@@ -19,7 +19,7 @@ docs/*.md masters (WHAT) ─▶ Backlog.md stories → tasks (est, risk, skills)
 Your main session is the Project Lead. Each agent works in its own context from a small task packet and replies with a short report.
 - **Lean mode** is the default. Say "full blast" for full mode.
 - **Profiles** pick the agents, phases and skills: `site`, `webapp`, `api`, `ios`, `blender`, `existing` (combine with `+`, e.g. `existing+webapp`). A Blender project never loads web skills.
-- **Agent profiles**: each role (designer, UI builder, frontend dev, QA, …) gets only its own MCP servers, skills and rules, generated per project into `.claude/agents/devteam-*.md`. MCP servers connect only inside that agent, never in your main session.
+- **Agent profiles live in the plugin**: each role (designer, UI builder, frontend dev, QA, …) has its own tools, preloaded skills and playbook. The profile adds per-task skills; CLAUDE.md `- Rules <agent>:` adds project rules. No MCP servers: CLIs instead (zero context). A project only needs `.claude/settings.json`.
 - **Review panel**: checks run once in a script (gate). Then one cheap reviewer per lens: code, security, ui, data, perf, visual, 3d. Each reads only its files, writes a verdict file and replies in one line. You get one merged fix list. Low-risk XS/S work in lean mode is gate-only.
 - **Hooks** keep tool output small: plain test/lint/build commands run through `quiet.mjs` automatically, and an implementer can't report done while verify is red.
 - **Risk tiers** (`risk:low|med|high`): high-risk tasks plan first, never run unattended, and can't merge without a brief you've read.
@@ -98,7 +98,7 @@ The project registry is per machine: `~/.claude/devteam/projects.json`. On a new
 | `brief.mjs` | semantic review brief skeleton `docs/briefs/<task>.md` (shas, scope, line ranges, tour) + knowledge-agent dispatch |
 | `merge.mjs` | safe merge: every review lens APPROVE, brief gate for risk:high, `Accepted:` record, overlap check, lock retries, Done, cleanup, verify, stale-knowledge note |
 | `knowledge.mjs` | `docs/code/` knowledge layer: init, stale sections (from git, per cited path), baseline |
-| `profile.mjs` | project profiles: list / show (roster) / apply (per-project skill packs + agent profiles) / agents |
+| `profile.mjs` | project profiles: list / show (roster) / apply (writes `.claude/settings.json`: packs + marketplace) |
 | `quiet.mjs` | runs tests/builds/renders and prints PASS or only the failure lines; full log in `.devteam/logs/` |
 | `backlog.mjs` | validates the dependency graph, risk labels, waves, ready list; `--status` writes status report (incl. awaiting review), traceability matrix, dependency graph |
 | `projects.mjs` | registry: list / get / mode / add / set, incl. the `full_until` / `lean_after` mode schedule |

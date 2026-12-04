@@ -57,13 +57,5 @@
     "data",
     "perf",
     "visual"
-  ],
-  "mcp": {
-    "frontend-dev": [
-      "playwright"
-    ],
-    "qa": [
-      "playwright"
-    ]
-  }
+  ]
 }

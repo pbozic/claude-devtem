@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { agentType, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
+import { agentType, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -361,6 +361,8 @@ for (const l of lenses) {
   b.push(`\nCheck (this lens only${ot.length ? `; ${ot.join(", ")} ${ot.length > 1 ? "are" : "is"} reviewed separately` : ""}):\n${checks.map((c, i) => `${i + 1}. ${c}`).join("\n")}`);
   if (refs.length) b.push(`\nNamed files (the contract/slices it implements): ${refs.join(", ")}`);
   b.push(`Skills: ${l.skills.join(", ") || "none"}.`);
+  const pr = rulesFor(root, l.agent);
+  if (pr) b.push(`Project rules (check the diff against them too): ${pr}`);
   if (primary === "visual" && isPrimary) b.push("\nOpen the mockup at 390 and 1200 px; DOM/script checks first.");
   else if (gate?.ok) b.push(`\nChecks: PASS (\`${verify}\`, ran by the gate; log ${join(dir, "checks.md")}). Do NOT run tests, builds, linters or installs. One targeted grep or tiny script to prove a finding is fine.`);
   else b.push(`\nChecks: ${verify ? "gate skipped (--no-gate)" : "no verify command found"}: rely on the implementer's VERIFY line and say so if a finding depends on it. Do NOT run the suite.`);

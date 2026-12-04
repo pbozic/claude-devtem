@@ -25,9 +25,6 @@
     "mockups"
   ],
   "skills": {
-    "knowledge-agent": [
-      "caveman-explore"
-    ],
     "engineer": [
       "safe-refactor"
     ],
@@ -42,6 +39,5 @@
     "ui",
     "data",
     "perf"
-  ],
-  "mcp": {}
+  ]
 }

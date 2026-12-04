@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentType, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
+import { agentType, rulesFor, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -84,6 +84,8 @@ function dispatch(t, m) {
   p += ` Mode: ${mode}. Risk: ${risk}.`;
   if (impl && risk === "high" && !t.labels.includes("plan:ok")) p += " Plan first.";
   p += ` Skills: ${skills.join(", ") || "none"}. Kit: ${skill}.`;
+  const rules = rulesFor(root, t.owner);
+  if (rules) p += ` Project rules: ${rules.replace(/"/g, "'")}`;
   if (PLANNERS.includes(t.owner)) p += ` Validator: ${join(skill, "backlog.mjs")}. Profile: ${profile.name}.`;
   const o = [`subagent_type: "${agentType(root, t.owner)}"`];
   if (m) o.push(`model: "${m}"`);

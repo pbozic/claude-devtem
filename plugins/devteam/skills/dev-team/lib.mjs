@@ -76,10 +76,6 @@ export function loadProfile(name = "site") {
       const p = JSON.parse(readFileSync(f, "utf8"));
       const skills = { ...acc.skills };
       for (const [k, v] of Object.entries(p.skills ?? {})) skills[k] = uniq(skills[k], v);
-      const mcp = { ...acc.mcp };
-      for (const [k, v] of Object.entries(p.mcp ?? {})) mcp[k] = uniq(mcp[k], v);
-      const rules = { ...acc.rules };
-      for (const [k, v] of Object.entries(p.rules ?? {})) rules[k] = uniq(rules[k], v);
       return {
         ...acc,
         ...p,
@@ -89,12 +85,10 @@ export function loadProfile(name = "site") {
         kinds: { ...acc.kinds, ...p.kinds },
         skip: acc.skip ? acc.skip.filter((s) => (p.skip ?? []).includes(s)) : p.skip ?? [],
         skills,
-        mcp,
-        rules,
         lenses: p.lenses || acc.lenses ? uniq(acc.lenses, p.lenses) : undefined,
       };
     },
-    { skills: {}, mcp: {}, rules: {} },
+    { skills: {} },
   );
 }
 // Skills an agent may use for a task: profile.skills[agent] + profile.skills[kind], deduped. [] = none.
@@ -338,77 +332,12 @@ export function reviewState(root, id) {
   return { ...plan, dir, lenses, approved: lenses.length > 0 && lenses.every((l) => l.verdict === "approve") };
 }
 
-// Agent profiles: per project, each agent gets only its MCP servers and skills. profile.mjs agents renders
-// <root>/.claude/agents/devteam-<agent>.md from the plugin agent (same playbook) for every agent that has MCP
-// servers or preloadable skills. Sources: the profile's "mcp" and "skills" (+ kind:<k> for kinds it owns,
-// kind:bug for implementers, lens:<l> for the reviewer), then <root>/.claude/devteam-agents.json overrides
-// ({ "<agent>": { "mcp": [...], "skills": [...], "rules": [...] } }: mcp/skills replace the profile's lists; rules
-// add to the profile's "rules" for that agent and are appended to its playbook as "Project rules").
-// Skills: those in a devteam pack and ≤ 8 KB are preloaded (frontmatter skills:, ≤ PRELOAD_MAX in total), so the
-// agent has them without a lookup. The Skill tool stays only when some skill was not preloaded (external or big:
-// invoked on demand, the listing limited by the project's enabled packs); an agent with no skills loses it.
-// MCP: inline servers (profiles/mcp.json) connect only while the agent runs; other names reuse a configured server.
-export const PRELOAD_MAX = 16000;
-export const GEN_MARK = "<!-- devteam:generated";
-const pluginsDir = join(skillDir, "..", "..", "..");
-const agentsDir = join(skillDir, "..", "..", "agents");
-const IMPLEMENTERS = ["frontend-dev", "backend-dev", "engineer", "3d-artist", "tech-lead"];
-export const agentType = (root, name) => (existsSync(join(root, ".claude", "agents", `devteam-${name}.md`)) ? `devteam-${name}` : `devteam:${name}`);
-function findSkill(name) {
-  for (const pack of readdirSync(pluginsDir)) {
-    const f = join(pluginsDir, pack, "skills", name, "SKILL.md");
-    if (existsSync(f)) return { name, pack, ref: `${pack}:${name}`, size: readFileSync(f).length };
-  }
-  return null;
-}
-export function agentProfiles(root, profile) {
-  const ovFile = join(root, ".claude", "devteam-agents.json");
-  const ov = existsSync(ovFile) ? JSON.parse(readFileSync(ovFile, "utf8")) : {};
-  const catalog = JSON.parse(readFileSync(join(profilesDir, "mcp.json"), "utf8"));
-  const s = profile.skills ?? {};
-  const names = [...new Set([...profile.agents, "reviewer", ...Object.keys(ov)])].filter((a) => existsSync(join(agentsDir, `${a}.md`)));
-  return names.map((agent) => {
-    const owns = Object.entries(profile.kinds ?? {}).filter(([, v]) => v === agent).map(([k]) => `kind:${k}`);
-    if (IMPLEMENTERS.includes(agent)) owns.push("kind:bug");
-    const lens = agent === "reviewer" ? Object.keys(s).filter((k) => k.startsWith("lens:")) : [];
-    const skills = ov[agent]?.skills ?? [...new Set([...(s[agent] ?? []), ...owns.flatMap((k) => s[k] ?? []), ...lens.flatMap((k) => s[k])])];
-    const mcp = ov[agent]?.mcp ?? profile.mcp?.[agent] ?? [];
-    const rules = [...(profile.rules?.[agent] ?? []), ...(ov[agent]?.rules ?? [])];
-    let size = 0;
-    const pre = [];
-    for (const f of skills.map(findSkill)) if (f && f.size <= 8000 && size + f.size <= PRELOAD_MAX) (size += f.size), pre.push(f);
-    const onDemand = skills.filter((k) => !pre.some((f) => f.name === k));
-    const hadSkill = /^tools:.*\bSkill\b/m.test(readFileSync(join(agentsDir, `${agent}.md`), "utf8"));
-    const servers = mcp.map((m) => ({ name: m, def: typeof catalog[m] === "object" ? catalog[m] : null }));
-    const skillTool = onDemand.length > 0;
-    return { agent, skills, mcp, rules, servers, size, refs: pre.map((f) => f.ref), preloaded: pre.map((f) => f.name), onDemand, skillTool, generate: pre.length > 0 || mcp.length > 0 || rules.length > 0 || (hadSkill && !skillTool) };
-  });
-}
-export function renderAgent(p, profileName) {
-  const src = readFileSync(join(agentsDir, `${p.agent}.md`), "utf8").replace(/\r\n/g, "\n");
-  const m = src.match(/^---\n([\s\S]*?)\n---\n?/);
-  const { o } = frontmatter(src);
-  const tools = (o.tools ?? "").split(",").map((x) => x.trim()).filter((x) => x && (x !== "Skill" || p.skillTool));
-  for (const sv of p.servers) tools.push(`mcp__${sv.name.replace(/[^\w-]/g, "_")}__*`);
-  const keep = m[1].split("\n").filter((l) => !/^(name|description|tools|skills|mcpServers):/.test(l) && !/^\s/.test(l));
-  const fm = [`name: devteam-${p.agent}`, `description: ${JSON.stringify(`${o.description}${p.mcp.length ? ` MCP: ${p.mcp.join(", ")}.` : ""}`)}`, ...keep, `tools: ${tools.join(", ")}`];
-  if (p.refs.length) fm.push("skills:", ...p.refs.map((r) => `  - ${r}`));
-  if (p.servers.length) {
-    fm.push("mcpServers:");
-    for (const sv of p.servers) {
-      if (!sv.def) fm.push(`  - ${JSON.stringify(sv.name)}`);
-      else {
-        fm.push(`  - ${sv.name}:`);
-        // Native Windows can't spawn npx/uvx directly: wrap in cmd /c (agents are generated per machine, gitignored).
-        const def = { ...sv.def };
-        if (process.platform === "win32" && def.type === "stdio" && /^(npx|uvx|npm|pnpm|bunx)$/.test(def.command)) (def.args = ["/c", def.command, ...(def.args ?? [])]), (def.command = "cmd");
-        for (const [k, v] of Object.entries(def)) if (k !== "for") fm.push(`      ${k}: ${JSON.stringify(v)}`);
-      }
-    }
-  }
-  const note = `${GEN_MARK} from the plugin agent "${p.agent}" + profile ${profileName}. Do not edit: change the profile or .claude/devteam-agents.json, then run profile.mjs agents <root>. -->`;
-  const sk = [p.preloaded.length && `Preloaded skills: ${p.preloaded.join(", ")}.`, p.onDemand.length && `On demand (Skill tool, only when your prompt's Skills: line names it): ${p.onDemand.join(", ")}.`, !p.skills.length && "You have no skills: ignore any Skills: line."].filter(Boolean).join(" ");
-  const mc = p.servers.length ? `MCP servers available to you only: ${p.servers.map((sv) => `${sv.name}${sv.def?.for ? ` (${sv.def.for})` : ""}`).join("; ")}. Prefer them over screenshots or guessing; never use one for work outside your task.` : "";
-  const rl = p.rules.length ? `\n## Project rules (they win over the playbook)\n\n${p.rules.map((r) => `- ${r}`).join("\n")}\n` : "";
-  return `---\n${fm.join("\n")}\n---\n${note}\n${[sk, mc].filter(Boolean).join("\n")}\n${src.slice(m[0].length).replace(/\n*$/, "\n")}${rl}`;
+// Agent profiles are the plugin's own agents (devteam:<name>): each one's tools, preloaded skills and playbook live
+// in its frontmatter and body, so a project needs no agent files. Per task, the profile adds a "Skills:" line
+// (skillsFor) and CLAUDE.md "## Dev team" can add project rules: "- Rules: …" (every agent) and
+// "- Rules <agent>: …" (one role). No MCP: agents use CLIs (Playwright scripts, xcodebuild/simctl, blender -b).
+export const agentType = (_root, name) => `devteam:${name}`;
+export function rulesFor(root, agent) {
+  const dt = devteam(root);
+  return [dt.rules, dt[`rules ${agent}`]].filter((r) => r && r !== "-").join("; ");
 }

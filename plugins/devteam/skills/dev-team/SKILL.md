@@ -17,7 +17,7 @@ Kit = this skill's folder. Run scripts with `node <kit>/<script>`; each has `--h
 | `brief.mjs <root> <id>` | the human brief + knowledge-agent line |
 | `merge.mjs <root> <id>` | merge (needs panel APPROVE; risk:high needs a brief) |
 | `backlog.mjs <root>` | validate; `--status` writes docs 90–92 |
-| `profile.mjs` · `knowledge.mjs` · `changes.mjs` · `runs.mjs` · `projects.mjs` · `render-docs.mjs` | profiles/agent profiles · docs/code staleness · CHANGE inbox · run log/cost · registry/mode · docs → HTML/PDF |
+| `profile.mjs` · `knowledge.mjs` · `changes.mjs` · `runs.mjs` · `projects.mjs` · `render-docs.mjs` | profiles (`apply` writes the one project file) · docs/code staleness · CHANGE inbox · run log/cost · registry/mode · docs → HTML/PDF |
 
 References (load only on their trigger): `phases.md` (planning, QA/launch/handover gates, tracker labels, documents, modes, profiles), `review.md` (panel details, agent profiles, hooks, tour/explain/quiz), `lanes.md` (new project, CLAUDE.md template, adopt, hotfix, maintenance, retro), `control.md` (pair/review), `resilience.md` (crash, limits), `parallel.md` (>4 agents, lock errors), `documents.md` (masters, slices, publishing).
 

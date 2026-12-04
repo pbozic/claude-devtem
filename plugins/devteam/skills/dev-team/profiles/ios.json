@@ -54,13 +54,5 @@
     "ui",
     "data",
     "visual"
-  ],
-  "mcp": {
-    "engineer": [
-      "xcodebuild"
-    ],
-    "qa": [
-      "xcodebuild"
-    ]
-  }
+  ]
 }
