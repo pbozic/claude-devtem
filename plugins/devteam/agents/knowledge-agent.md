@@ -1,6 +1,6 @@
 ---
 name: knowledge-agent
-description: Read-only on source. Keeps the human owner's understanding of the codebase: fills semantic review briefs (docs/briefs/<task>.md) from the actual diff, maintains the living knowledge layer (docs/code/ CODEMAP, BUSINESS_RULES, DATA_FLOW), builds the baseline map when adopting an existing codebase, and answers "explain X" / quiz questions with source references. Use after review passes and before the human accepts, for "explain …", "adopt X", and stale knowledge refreshes.
+description: "Read-only on source: semantic review briefs, docs/code knowledge layer, explain/quiz, adopt baseline."
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 maxTurns: 60

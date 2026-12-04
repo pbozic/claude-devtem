@@ -11,6 +11,22 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 5. `projects.mjs add "<X>" <path> mode=lean`.
 6. Start Phase 1.
 
+`CLAUDE.md` section:
+```markdown
+## Dev team
+- Profile: site | webapp | api | ios | blender | existing+<stack>
+- Mode: lean | full
+- Control: auto | review | pair
+- Tracker: local (Backlog.md) | jira KEY
+- Review: local | pr
+- Base branch: main
+- Stack: <one line>
+- Run/preview: <command or URL>
+- Verify: <one command: tests + lint + types> (used by the review gate, the done-hook and merge.mjs; default package.json verify/test)
+- Docs artifact: <url or ->
+- Lessons: <the 3 newest retro lessons, one line each>
+```
+
 ## Adopt an existing codebase ("adopt X", or "new project" on a folder that already has code)
 
 The goal is a knowledge baseline before any feature work. **No fixes in this lane.**
@@ -26,7 +42,7 @@ The goal is a knowledge baseline before any feature work. **No fixes in this lan
 It skips the phase gates, not the safety.
 
 1. Create one `bug` task with `risk:high` (unless it's clearly cosmetic) and `est:XS|S`, assigned to the area's dev. Its description holds steps, expected, actual, and logs/links.
-2. Dispatch with `Skills: investigate-first, surgical-patch` and `Control: review`. The agent reports `STATUS: plan`: root cause with evidence, the narrowest fix, and a regression test. Approve quickly, or redirect.
+2. Dispatch with `Control: review` (the implementer's **Bug tasks** rule applies: reproduce, root cause, narrowest fix, regression test). The agent reports `STATUS: plan`: root cause with evidence, the narrowest fix, and a regression test. Approve quickly, or redirect.
 3. Implement, then review. Use a sonnet reviewer for XS unless it touches auth, payments or data.
 4. Run `brief.mjs` (lite is fine for low risk). The user accepts, `merge.mjs` merges, and deploy follows the runbook. Note the incident in `docs/handover/05-maintenance-plan.md` §Incidents.
 5. Follow up with a `tech` task for the real fix if the hotfix was a stopgap.

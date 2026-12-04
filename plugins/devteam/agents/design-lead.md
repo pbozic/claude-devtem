@@ -1,6 +1,6 @@
 ---
 name: design-lead
-description: Owns docs/03-design-specification.md, the design system and page slices; explores design directions; breaks design stories into Backlog.md tasks; does visual reviews and visual QA. Use for design planning, breakdown and review.
+description: "Owns the design spec, system and slices; directions, design task breakdown, visual review/QA."
 model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
 maxTurns: 80

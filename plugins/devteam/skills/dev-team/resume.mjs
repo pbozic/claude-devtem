@@ -51,7 +51,10 @@ if (existsSync(join(root, ".claude", "settings.json"))) {
     const f = join(agentsDir, `devteam-${a.agent}.md`);
     return !existsSync(f) || readFileSync(f, "utf8") !== renderAgent(a, p.name);
   });
-  if (stale.length) out.push(`agents   ${stale.length} generated agent(s) stale (${stale.map((a) => a.agent).join(", ")}) → profile.mjs agents <root> (per machine)`);
+  if (stale.length) {
+    run("profile.mjs", "agents", root);
+    out.push(`agents   regenerated ${stale.length} (${stale.map((a) => a.agent).join(", ")}) for this machine`);
+  }
 }
 const ch = run("changes.mjs", root, "list");
 if (ch[0] && !/^no inbox|open changes 0/.test(ch[0])) out.push(`changes  ${ch[0]} → changes.mjs <root> list`);

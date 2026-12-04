@@ -1,6 +1,6 @@
 ---
 name: ios-swiftui
-description: Native iOS work with Swift and SwiftUI from the command line — xcodebuild build/test, simulators (simctl), screenshots, SwiftUI architecture and accessibility conventions, signing/TestFlight notes. Use for ios-profile tasks (engineer, tech-lead, qa, design-lead). Not for web or React Native.
+description: "iOS Swift/SwiftUI from the CLI: xcodebuild, simctl, tests, screenshots."
 ---
 
 # iOS with Swift/SwiftUI (CLI-first)

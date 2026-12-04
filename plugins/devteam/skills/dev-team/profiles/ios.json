@@ -35,21 +35,13 @@
       "ios-swiftui"
     ],
     "engineer": [
-      "ios-swiftui",
-      "ponytail"
+      "ios-swiftui"
     ],
     "tech-lead": [
-      "ios-swiftui",
-      "ponytail-review",
-      "caveman-review",
-      "security-review"
+      "ios-swiftui"
     ],
     "qa": [
       "ios-swiftui"
-    ],
-    "kind:bug": [
-      "investigate-first",
-      "surgical-patch"
     ],
     "lens:ui": [
       "ios-swiftui"

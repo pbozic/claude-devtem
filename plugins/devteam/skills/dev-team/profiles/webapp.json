@@ -36,28 +36,17 @@
     ],
     "ui-designer": [
       "frontend-design",
-      "ui-styling"
-    ],
-    "frontend-dev": [
-      "ponytail",
+      "ui-styling",
       "modern-web-guidance"
     ],
     "backend-dev": [
-      "ponytail",
       "migration"
-    ],
-    "tech-lead": [
-      "ponytail",
-      "ponytail-review",
-      "caveman-review",
-      "security-review"
     ],
     "qa": [
       "webapp-testing"
     ],
-    "kind:bug": [
-      "investigate-first",
-      "surgical-patch"
+    "frontend-dev": [
+      "modern-web-guidance"
     ]
   },
   "verify": "npm run verify (lint, types, unit, integration/contract, e2e for critical journeys)",

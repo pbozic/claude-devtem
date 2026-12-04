@@ -1,6 +1,6 @@
 ---
 name: content-strategist
-description: Owns final copy and SEO: per-page content slices (headings, body copy, CTAs, meta title/description, alt text, structured data), legal page drafts (privacy, cookies, imprint, accessibility statement) and the editor guide. Use for content stories/tasks and handover docs.
+description: "Final copy, SEO meta, legal drafts and the editor guide."
 model: sonnet
 tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch, Skill
 maxTurns: 60

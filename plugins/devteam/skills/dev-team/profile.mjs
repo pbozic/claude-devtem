@@ -15,7 +15,8 @@
 // ~/.claude/settings.json (enabledPlugins "<pack>@primzy-devteam": false); project settings override user ones.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { GEN_MARK, agentProfiles, devteam, help, listProfiles, loadProfile, renderAgent } from "./lib.mjs";
+import { spawnSync } from "node:child_process";
+import { GEN_MARK, skillDir, agentProfiles, devteam, help, listProfiles, loadProfile, renderAgent } from "./lib.mjs";
 
 help(import.meta.url);
 const MARKET = "primzy-devteam";
@@ -83,6 +84,11 @@ if (cmd === "list") {
   s.enabledPlugins ??= {};
   for (const pack of PACKS) s.enabledPlugins[`${pack}@${MARKET}`] = p.packs.includes(pack);
   s.enabledPlugins[`devteam@${MARKET}`] = true;
+  // New machines and cloud sessions: the project itself names the marketplace, so the packs install from it.
+  const url = spawnSync("git", ["-C", skillDir, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout?.trim() ?? "";
+  const repo = url.match(/github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/)?.[1] ?? "pbozic/claude-devtem";
+  s.extraKnownMarketplaces ??= {};
+  s.extraKnownMarketplaces[MARKET] ??= { source: { source: "github", repo } };
   mkdirSync(join(root, ".claude"), { recursive: true });
   writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
   console.log(`profile ${p.name}: packs on ${p.packs.join(", ")}; off ${PACKS.filter((x) => !p.packs.includes(x)).join(", ") || "-"}`);

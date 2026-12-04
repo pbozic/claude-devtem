@@ -1,6 +1,6 @@
 ---
 name: blender-bpy
-description: Headless Blender work through bpy scripts — reproducible scene/asset/material/lighting scripts, budget and naming checks (check.py), low-sample preview renders, glTF/FBX export, reference comparison. Use for blender-profile tasks, 3D asset pipelines, or any "script this in Blender" request. Not for web or app UI work.
+description: "Headless Blender via bpy scripts: scenes, assets, materials, budget checks, preview renders."
 ---
 
 # Blender via bpy (headless, reproducible)

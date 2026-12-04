@@ -29,18 +29,10 @@
       "caveman-explore"
     ],
     "engineer": [
-      "ponytail",
       "safe-refactor"
     ],
     "tech-lead": [
-      "ponytail-audit",
-      "ponytail-review",
-      "caveman-review",
-      "security-review"
-    ],
-    "kind:bug": [
-      "investigate-first",
-      "surgical-patch"
+      "ponytail-audit"
     ]
   },
   "verify": "whatever the baseline inventory found (record it in docs/code/CODEMAP.md §Checks)",

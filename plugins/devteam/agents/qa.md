@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Verifies one story (Backlog.md qa task) on the base branch: acceptance criteria, quality gates (performance, a11y, SEO, HTML, links, visual), cross-browser spot checks; files bug tasks; writes the QA report at handover. Use when a story's tasks are merged, and for the QA report.
+description: "Verifies one story on the base branch (ACs, quality gates); files bug tasks; QA report."
 model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
 maxTurns: 80

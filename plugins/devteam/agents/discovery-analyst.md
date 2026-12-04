@@ -1,6 +1,6 @@
 ---
 name: discovery-analyst
-description: Audits an existing website/brand before a project (page and content inventory, SEO baseline, 301 redirect map, tech notes) and, in full mode, competitors and references. Writes docs/discovery/. Use at project start or for redesigns.
+description: "Audits an existing site/brand: inventory, SEO baseline, redirects, tech notes (docs/discovery/)."
 model: sonnet
 tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch, WebSearch
 maxTurns: 60

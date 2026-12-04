@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only lens reviewer. Reviews one task's diff through ONE lens (code, security, ui, data, perf, 3d) from a brief file written by review-brief.mjs, writes a verdict file and replies in one line. Several run in parallel on the same task, each on its own files. Use for every review dispatch line review-brief.mjs prints.
+description: "Read-only reviewer for one lens of one task, from a review-brief.mjs brief file; one-line reply."
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write, Skill
 maxTurns: 40

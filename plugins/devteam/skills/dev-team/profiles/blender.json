@@ -34,14 +34,10 @@
       "blender-bpy"
     ],
     "3d-artist": [
-      "blender-bpy",
-      "ponytail"
+      "blender-bpy"
     ],
     "qa": [
       "blender-bpy"
-    ],
-    "kind:bug": [
-      "investigate-first"
     ],
     "lens:3d": [
       "blender-bpy"

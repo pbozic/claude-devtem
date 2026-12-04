@@ -6,7 +6,7 @@ A professional studio workflow for Claude Code, for any project type: role subag
 |---|---|
 | `devteam` | 14 subagents (discovery-analyst, product-manager, design-lead, ui-designer, image-generator, content-strategist, tech-lead, frontend-dev, backend-dev, engineer, 3d-artist, qa, knowledge-agent, reviewer), the `dev-team` playbook, profiles, scripts, templates and token-saving hooks |
 | `devteam-core` | skills for every project: ponytail, caveman, lean-build, surgical-patch, investigate-first, safe-refactor, migration, verify-and-stop |
-| `devteam-web` | web design and frontend: frontend-design, design-taste-frontend, ui-ux-pro-max, ui-styling, design-system, motion, webapp-testing, … |
+| `devteam-web` | web design and frontend: frontend-design, design-taste-frontend, ui-ux-pro-max, ui-styling, design-system, motion, webapp-testing, …, modern-web-guidance (vendored, Apache-2.0) |
 | `devteam-brand` | brand, brandkit, banner-design, imagegen-frontend-web |
 | `devteam-mobile` | ios-swiftui, imagegen-frontend-mobile |
 | `devteam-3d` | blender-bpy (headless bpy, `check.py` budgets, preview renders) |
@@ -41,6 +41,20 @@ status report
 ```
 
 Boards for humans: `backlog board` (terminal) or `backlog browser` (web, drag and drop).
+
+## Keep the context small
+
+Each piece below costs tokens on every turn of every session, so the plugin keeps them small:
+- The playbook core is ~1.4k tokens. Details live in `reference/*.md`, loaded only when needed.
+- Agent descriptions are one line each.
+- Pack skill descriptions are one line each.
+- Developer agents don't preload skills: the YAGNI ladder and bug rules are in their playbooks.
+
+On your side:
+- **The plugin is self-sufficient**: no global skills are needed. A fresh machine or cloud session gets everything from the project's `.claude/settings.json` (`extraKnownMarketplaces` + `enabledPlugins`, written by `profile.mjs apply`), and `resume.mjs` regenerates the per-machine agents.
+- **Remove user-level skills that duplicate the packs** (`~/.claude/skills/<name>`: ponytail*, caveman*, the design/brand skills, migration, surgical-patch, …). They're listed in every session, in every project, on top of the pack copies. Keep personal non-dev skills in a personal plugin that you enable only where needed.
+- Enable only the packs a project needs (`profile.mjs apply` does this per project).
+- Disable plugins and connectors you don't use in coding sessions (each MCP server adds tool definitions or deferred entries).
 
 ## Install (any machine)
 

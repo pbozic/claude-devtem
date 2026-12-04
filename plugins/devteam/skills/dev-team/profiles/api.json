@@ -29,21 +29,7 @@
   ],
   "skills": {
     "backend-dev": [
-      "ponytail",
       "migration"
-    ],
-    "engineer": [
-      "ponytail"
-    ],
-    "tech-lead": [
-      "ponytail",
-      "ponytail-review",
-      "caveman-review",
-      "security-review"
-    ],
-    "kind:bug": [
-      "investigate-first",
-      "surgical-patch"
     ]
   },
   "verify": "the repo's test command + contract tests for changed interfaces",

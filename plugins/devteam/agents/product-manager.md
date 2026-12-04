@@ -1,6 +1,6 @@
 ---
 name: product-manager
-description: Owns docs/02-product-requirements.md and docs/06-delivery-plan.md; turns the approved brief into requirements, milestones and stories in Backlog.md with a parallel-friendly dependency graph. Use for product planning, scope changes, grooming.
+description: "Writes requirements and delivery plan; creates milestones and stories in Backlog.md."
 model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob
 maxTurns: 60

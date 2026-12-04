@@ -1,6 +1,6 @@
 ---
 name: caveman-explore
-description: Read-only repository explorer for cold-start orientation, broad cross-file localization, or when a direct search failed. Skip it when the exact file or symbol is already named. Returns path:line citations only; its reads stay out of main context.
+description: "Read-only repo explorer returning path:line citations."
 tools: Read, Glob, Grep
 model: haiku
 ---
