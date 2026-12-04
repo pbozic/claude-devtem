@@ -3,6 +3,8 @@
 //   node figma.mjs pull <root> <frame-url…> [--force]  PNG (2x) + spec per frame → .devteam/figma/<slug>.png|.spec.md
 //   node figma.mjs tokens <root> <file-url>            Figma variables → docs/design/tokens.json (Variables API: Enterprise)
 //   node figma.mjs tokens <root> --from <export.json>  or normalize an export (W3C/Tokens Studio/"variables to JSON")
+//   node figma.mjs tokens <root> --from-tamagui [cfg]  or read them from tamagui.config (code = source of truth): names
+//        as written in props ($4, $5, $background; light-theme colors preferred over the palette)
 //   node figma.mjs lint <root> [path…]                 raw px/rem/hex in styles (not via a token) → file:line, exit 1
 //   node figma.mjs list <root>                         cached frames
 // Needs FIGMA_TOKEN (a personal access token, read-only file scope) for pull/tokens-from-Figma. lint needs nothing.
@@ -15,6 +17,7 @@
 // Use it as a decision's confirm command: "confirm: devteam:token-lint".
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
 import { devteam, globRe, help } from "./lib.mjs";
 
 help(import.meta.url);
@@ -54,11 +57,14 @@ function loadTokens() {
   if (!existsSync(tokensFile)) return null;
   const t = JSON.parse(readFileSync(tokensFile, "utf8"));
   const by = { color: new Map(), radius: new Map(), font: new Map(), line: new Map(), spacing: new Map() };
+  // "use" = what a developer writes (Tamagui: "$4", "$background"); first entry per value wins, so theme names
+  // (listed first) beat palette colors and numbered keys beat "$true".
   for (const [name, d] of Object.entries(t)) {
     const v = d.value ?? d;
     const k = d.type ?? kindOf(name, v);
-    if (k === "color" && hex(v)) by.color.set(hex(v), name);
-    else if (by[k] && px(v) !== null && !by[k].has(px(v))) by[k].set(px(v), name);
+    const use = d.use ?? name;
+    if (k === "color" && hex(v)) !by.color.has(hex(v)) && by.color.set(hex(v), use);
+    else if (by[k] && px(v) !== null && !by[k].has(px(v))) by[k].set(px(v), use);
   }
   return by;
 }
@@ -73,6 +79,97 @@ function flatten(obj, pre = "", out = {}) {
     else if (typeof v !== "object") out[name] = { value: String(v), type: kindOf(name, v) };
   }
   return out;
+}
+
+// Tamagui: the config in code is the source of truth. Evaluate it (npx tsx, so defaults from @tamagui/config and
+// themes resolve too); if it can't load in Node (react-native imports), parse its token literals statically.
+// Names are written the way developers use them: space $4 → padding="$4", font size $5 → fontSize="$5",
+// theme background → bg="$background" (theme colors are preferred over palette colors, so dark mode keeps working).
+function tamaguiTokens(cfgArg) {
+  const cand = [cfgArg, "tamagui.config.ts", "tamagui.config.mts", "tamagui.config.js", "src/tamagui.config.ts", "src/tamagui.config.js", "app/tamagui.config.ts"].filter(Boolean);
+  const cfg = cand.map((c) => resolve(root, c)).find(existsSync) ?? fail(`no tamagui.config.* found (pass its path: --from-tamagui <file>)`);
+  const out = {};
+  const add = (key, value, type, use) => (out[key] ??= { value, type, use });
+  const dollar = (k) => (String(k).startsWith("$") ? String(k) : `$${k}`);
+  const order = (entries) => entries.sort(([a], [b]) => (/true/.test(a) ? 1 : 0) - (/true/.test(b) ? 1 : 0));
+  mkdirSync(join(root, ".devteam"), { recursive: true });
+  const probe = join(root, ".devteam", "tamagui-probe.mts");
+  writeFileSync(
+    probe,
+    `import { pathToFileURL } from "node:url";
+const m: any = await import(pathToFileURL(${JSON.stringify(cfg)}).href);
+const c: any = m.default ?? m.config ?? m.tamaguiConfig ?? Object.values(m).find((x: any) => x && x.tokens);
+const val = (v: any) => (v && typeof v === "object" && "val" in v ? v.val : v);
+const o: any = { tokens: {}, fonts: {}, theme: {} };
+for (const [g, set] of Object.entries(c?.tokens ?? {})) o.tokens[g] = Object.fromEntries(Object.entries(set as any).map(([k, v]) => [k, val(v)]));
+const font: any = c?.fonts?.body ?? Object.values(c?.fonts ?? {})[0];
+if (font) o.fonts = { size: Object.fromEntries(Object.entries(font.size ?? {}).map(([k, v]) => [k, val(v)])), lineHeight: Object.fromEntries(Object.entries(font.lineHeight ?? {}).map(([k, v]) => [k, val(v)])) };
+const theme: any = c?.themes?.light ?? Object.values(c?.themes ?? {})[0] ?? {};
+o.theme = Object.fromEntries(Object.entries(theme).map(([k, v]) => [k, val(v)]));
+console.log(JSON.stringify(o));
+`,
+  );
+  const r = spawnSync("npx", ["-y", "tsx", probe], { cwd: root, encoding: "utf8", shell: process.platform === "win32", maxBuffer: 16 << 20 });
+  const json = r.status === 0 ? r.stdout.trim().split(/\r?\n/).pop() : "";
+  if (json && json.startsWith("{")) {
+    const o = JSON.parse(json);
+    for (const [k, v] of Object.entries(o.theme)) if (hex(v)) add(`theme.${k}`, hex(v), "color", dollar(k));
+    const T = { space: "spacing", radius: "radius", color: "color", size: "size" };
+    for (const [g, set] of Object.entries(o.tokens))
+      for (const [k, v] of order(Object.entries(set))) if (T[g]) add(`${g}.${dollar(k)}`, T[g] === "color" ? hex(v) ?? String(v) : `${v}px`, T[g], dollar(k));
+    for (const [k, v] of order(Object.entries(o.fonts.size ?? {}))) add(`font.size.${dollar(k)}`, `${v}px`, "font", dollar(k));
+    for (const [k, v] of order(Object.entries(o.fonts.lineHeight ?? {}))) add(`font.lineHeight.${dollar(k)}`, `${v}px`, "line", dollar(k));
+    console.log(`read ${cfg} by evaluating it (tokens, body font, ${Object.keys(o.theme).length ? "light theme" : "no theme"})`);
+  } else {
+    // Static fallback: numeric/hex literals inside space/size/radius/color objects of the config file.
+    const text = readFileSync(cfg, "utf8");
+    const T = { space: "spacing", radius: "radius", color: "color", size: "size" };
+    // The object literal starting at the first "{" at or after index `from`.
+    const block = (from) => {
+      const i = text.indexOf("{", from);
+      let depth = 0, end = i;
+      for (; end < text.length; end++) if (text[end] === "{") depth++; else if (text[end] === "}" && --depth === 0) break;
+      return text.slice(i + 1, end);
+    };
+    const pairs = (body) => [...body.matchAll(/(['"]?)(\$?[\w.-]+)\1\s*:\s*(-?[\d.]+|['"]#[0-9a-fA-F]{3,8}['"])/g)].map((m) => [m[2], m[3].replace(/['"]/g, "")]);
+    // Token groups: "const space = {…}" (passed as a shorthand) or "space: {…}" inside createTokens(…).
+    const ct = Math.max(0, text.indexOf("createTokens("));
+    for (const g of Object.keys(T)) {
+      const decl = text.search(new RegExp(`\\b(?:const|let|var)\\s+${g}\\s*=\\s*\\{`));
+      const inner = text.slice(ct).search(new RegExp(`\\b${g}\\s*:\\s*\\{`));
+      const at = decl >= 0 ? decl : inner >= 0 ? ct + inner : -1;
+      if (at < 0) continue;
+      for (const [k, v] of pairs(block(at))) add(`${g}.${dollar(k)}`, T[g] === "color" ? hex(v) ?? v : `${v}px`, T[g], dollar(k));
+    }
+    // Body font sizes and line heights: the first createFont({ size: {…}, lineHeight: {…} }).
+    const cf = text.indexOf("createFont(");
+    if (cf >= 0) {
+      const font = block(cf);
+      const fs = font.search(/\bsize\s*:\s*\{/);
+      if (fs >= 0) for (const [k, v] of pairs(block(text.indexOf(font) + fs))) add(`font.size.${dollar(k)}`, `${v}px`, "font", dollar(k));
+      const lh = font.search(/\blineHeight\s*:\s*\{/);
+      if (lh >= 0) for (const [k, v] of pairs(block(text.indexOf(font) + lh))) add(`font.lineHeight.${dollar(k)}`, `${v}px`, "line", dollar(k));
+    }
+    // Light theme colors (first theme object named light), listed before the palette so they win the match.
+    const lt = text.search(/\blight\s*:\s*\{/);
+    const theme = {};
+    if (lt >= 0) {
+      let i = text.indexOf("{", lt), depth = 0, end = i;
+      for (; end < text.length; end++) if (text[end] === "{") depth++; else if (text[end] === "}" && --depth === 0) break;
+      for (const m of text.slice(i + 1, end).matchAll(/(['"]?)([\w$.-]+)\1\s*:\s*['"](#[0-9a-fA-F]{3,8})['"]/g)) theme[`theme.${m[2]}`] = { value: hex(m[3]) ?? m[3], type: "color", use: dollar(m[2]) };
+    }
+    Object.assign(out, { ...theme, ...out });
+    for (const k of Object.keys(theme)) {
+      const v = out[k];
+      delete out[k];
+      out[k] = v;
+    }
+    const why = (r.stderr || "").split(/\r?\n/).find((l) => /Error|Cannot find|ERR_/.test(l))?.trim().slice(0, 140) ?? "tsx failed";
+    console.log(`could not evaluate ${cfg} (${why}): parsed its literals instead. Tokens from @tamagui/config defaults or other themes are missing: check docs/design/tokens.json, or run this where the project's node_modules are installed`);
+  }
+  if (!Object.keys(out).length) fail("no tokens found in the Tamagui config");
+  // Theme colors first: loadTokens keeps the first name per value.
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (b.startsWith("theme.") ? 1 : 0) - (a.startsWith("theme.") ? 1 : 0)));
 }
 
 // --- Figma API ------------------------------------------------------------------------------------------------------
@@ -129,7 +226,7 @@ function spec(node, tok, vars) {
     if (n.type === "TEXT") {
       const s = n.style ?? {};
       const fs = name("font", s.fontSize, n.boundVariables?.fontSize?.[0]?.id ?? n.boundVariables?.fontSize?.id);
-      bits.push(`font ${fs} ${s.fontFamily ?? ""} ${s.fontWeight ?? ""}${s.lineHeightPx ? ` lh ${Math.round(s.lineHeightPx)}` : ""}`.replace(/\s+/g, " ").trim());
+      bits.push(`font ${fs} ${s.fontFamily ?? ""} ${s.fontWeight ?? ""}${s.lineHeightPx ? ` lh ${tok?.line?.size ? name("line", Math.round(s.lineHeightPx)) : Math.round(s.lineHeightPx)}` : ""}`.replace(/\s+/g, " ").trim());
       const c = fill(n);
       if (c) bits.push(`color ${c}`);
       bits.push(`"${String(n.characters ?? "").replace(/\s+/g, " ").slice(0, 90)}"`);
@@ -191,7 +288,8 @@ if (cmd === "pull") {
   writeFileSync(indexFile, JSON.stringify(idx, null, 1));
 } else if (cmd === "tokens") {
   let flat;
-  if (opt("--from")) flat = flatten(JSON.parse(readFileSync(resolve(opt("--from")), "utf8")));
+  if (args.includes("--from-tamagui")) flat = tamaguiTokens(opt("--from-tamagui"));
+  else if (opt("--from")) flat = flatten(JSON.parse(readFileSync(resolve(opt("--from")), "utf8")));
   else {
     const p = parseUrl(rest[0] ?? "") ?? fail("give the Figma file URL, or --from <export.json>");
     const vr = await api(`files/${p.key}/variables/local`);
@@ -215,7 +313,7 @@ if (cmd === "pull") {
 } else if (cmd === "lint") {
   const dt = devteam(root);
   const ignore = (dt["token lint ignore"] ?? "").split(/[,\s]+/).filter(Boolean).map(globRe);
-  const DEF = /(^|\/)(tokens?|[\w-]+\.tokens|tailwind\.config|theme|variables|design-tokens)\.[\w.]+$/i;
+  const DEF = /(^|\/)(tokens?|[\w-]+\.tokens|tailwind\.config|tamagui\.config|themes?|variables|design-tokens)\.[\w.]+$/i;
   const EXT = /\.(css|scss|sass|less|vue|svelte|astro|jsx|tsx|html)$/i;
   const starts = rest.length ? rest : ["src", "app", "components", "pages", "styles"].filter((d) => existsSync(join(root, d)));
   const files = [];
@@ -242,6 +340,14 @@ if (cmd === "pull") {
           if (v !== 0 && Math.abs(v) > 2) hits.push(`${f}:${i + 1} raw ${m[1]}${m[2]}`);
         }
         for (const m of l.matchAll(COL)) hits.push(`${f}:${i + 1} raw color ${m[1] ?? m[2]}`);
+        // Tamagui / React Native props: padding={16} p={16} gap="12px" fontSize={18} br={8} bg="#fff" color={'#333'}
+        // (tokens are "$4", "$background": anything else on these props is raw). Sizes (w/h) are left alone.
+        for (const m of l.matchAll(/\s(?:p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|padding\w*|margin\w*|gap|rowGap|columnGap|space|spaceDirection|br|borderRadius\w*|rounded|fontSize|lineHeight|letterSpacing)=(?:\{\s*(-?\d*\.?\d+)\s*\}|["'{]+\s*(-?\d*\.?\d+)(px|rem)?\s*["'}]+)/g)) {
+          const n = m[1] ?? m[2];
+          const v = Number(n) * (m[3] === "rem" ? 16 : 1);
+          if (v !== 0 && Math.abs(v) > 2) hits.push(`${f}:${i + 1} raw ${n}${m[3] ?? ""} (prop: use a $token)`);
+        }
+        for (const m of l.matchAll(/\s(?:bg|backgroundColor|color|borderColor|outlineColor|shadowColor|placeholderTextColor)=["'{]+\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*["'}]+/gi)) hits.push(`${f}:${i + 1} raw color ${m[1]} (prop: use a $token)`);
         // JSX/inline style objects: fontSize: "18px", padding: 12, color: "#333"
         for (const m of l.matchAll(/\b(?:margin|padding|gap|rowGap|columnGap|fontSize|lineHeight|borderRadius|letterSpacing)\w*\s*:\s*["'`]?(-?\d*\.?\d+)(px|rem)?["'`]?\s*[,}]/g)) {
           const v = Number(m[1]) * (m[2] === "rem" ? 16 : 1);
