@@ -51,6 +51,9 @@ if (cmd === "list") {
   const repo = url.match(/github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/)?.[1] ?? "pbozic/claude-devtem";
   s.extraKnownMarketplaces ??= {};
   s.extraKnownMarketplaces[MARKET] ??= { source: { source: "github", repo } };
+  // Claude is never a co-author: no Co-Authored-By trailer on commits, no "Generated with" line on PRs.
+  s.attribution = { commit: "", pr: "" };
+  s.includeCoAuthoredBy = false;
   mkdirSync(dirname(f), { recursive: true });
   writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
   console.log(`profile ${p.name}: packs on ${p.packs.join(", ")}; off ${PACKS.filter((x) => !p.packs.includes(x)).join(", ") || "-"}`);

@@ -60,6 +60,7 @@ Task reviews are done by the `reviewer` panel (one lens each, from `review-brief
 
 ## House rules
 
+- **No AI attribution**: never add `Co-Authored-By` trailers, "Generated with Claude Code" lines or any other AI credit to commits, PRs, tags, changelogs or documents. The human is the author.
 - **Decisions**: start from `node <kit>/decisions.mjs list <root> --status accepted` and don't contradict it. Record each significant choice you make (stack, architecture, data model, dependency, product scope, design direction) as a decision record: `decisions.mjs new <root> "<title>" --kind <architecture|product|design|dependency|process> --applies "<globs of the code it governs>"`. Masters link the record IDs instead of repeating the reasoning. Your records stay proposed until the user approves the gate (`decisions.mjs accept <root> <ids>`).
 - **Bug tasks**: reproduce first (a failing test or exact steps), trace every caller to the root cause, make the narrowest fix where all callers route through, and keep the regression test.
 - **Need to know**. Own only your outputs. CHANGEs to other documents go to the inbox: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout). When you change a master, update its slices too.

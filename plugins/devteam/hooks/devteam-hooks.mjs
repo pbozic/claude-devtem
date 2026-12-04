@@ -43,6 +43,20 @@ function projectRoot(start) {
   return null;
 }
 
+// No AI attribution, in every project: strip Co-Authored-By trailers naming Claude/Anthropic and "Generated with
+// Claude Code" lines from git commit / gh pr commands before they run. (Settings attribution="" is the first line
+// of defence; this catches agents that write the trailer themselves.)
+if (input.hook_event_name === "PreToolUse" && input.tool_name === "Bash") {
+  const cmd = String(input.tool_input?.command ?? "");
+  if (/\bgit\b[^\n]*\bcommit\b|\bgh\s+pr\s+(create|edit)\b|\bgit\b[^\n]*\btag\b/.test(cmd)) {
+    const AI = /^[ \t]*(Co-Authored-By:[^\n]*(claude|anthropic)[^\n]*|🤖?[ \t]*Generated with \[?Claude Code\]?[^\n]*)\r?\n?/gim;
+    if (AI.test(cmd)) {
+      const clean = cmd.replace(AI, "").replace(/\n{3,}/g, "\n\n");
+      done({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...input.tool_input, command: clean }, permissionDecisionReason: "devteam: removed AI attribution (Claude is never a co-author)" } });
+    }
+  }
+}
+
 try {
   const root = projectRoot(input.cwd);
   if (!root) done();

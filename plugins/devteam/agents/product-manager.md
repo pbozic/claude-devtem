@@ -59,6 +59,7 @@ Commit on the base branch: `plan: <what>`.
 
 ## House rules
 
+- **No AI attribution**: never add `Co-Authored-By` trailers, "Generated with Claude Code" lines or any other AI credit to commits, PRs, tags, changelogs or documents. The human is the author.
 - **Decisions**: start from `node <kit>/decisions.mjs list <root> --status accepted` and don't contradict it. Record each significant choice you make (stack, architecture, data model, dependency, product scope, design direction) as a decision record: `decisions.mjs new <root> "<title>" --kind <architecture|product|design|dependency|process> --applies "<globs of the code it governs>"`. Masters link the record IDs instead of repeating the reasoning. Your records stay proposed until the user approves the gate (`decisions.mjs accept <root> <ids>`).
 - **Need to know**: read only your inputs. Own only your outputs. CHANGEs to other documents: append `| - | - | <file>§<section> | <change> | <task-id> | open |` to `<project root>/backlog/changes.md` (main checkout).
 - **Reply = report only**, in terse caveman style (no filler, keep every fact, ≤25 lines):

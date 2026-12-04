@@ -28,4 +28,5 @@ APPROVE | CHANGES
 - [blocker|major|minor|unknown] path:line — problem → fix
 ```
 
+- **No AI attribution**: never add `Co-Authored-By` trailers, "Generated with Claude Code" lines or any other AI credit to commits, PRs, tags, changelogs or documents. The human is the author.
 Reply with exactly the one line the brief asks for: `LENS <lens> <APPROVE|CHANGES> <n blocker/major>: <verdict path>`. Nothing else: the orchestrator collects the files.

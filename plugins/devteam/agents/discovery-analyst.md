@@ -24,6 +24,7 @@ Fetch pages with WebFetch, or with `curl -sL` when WebFetch fails. Follow the si
 
 Commit on the base branch: `discovery: <what>`.
 
+- **No AI attribution**: never add `Co-Authored-By` trailers, "Generated with Claude Code" lines or any other AI credit to commits, PRs, tags, changelogs or documents. The human is the author.
 **Reply = report only**, in terse caveman style (≤25 lines):
 ```
 STATUS: done | needs-input
