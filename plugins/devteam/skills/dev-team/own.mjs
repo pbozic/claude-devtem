@@ -99,11 +99,11 @@ if (cmd === "coverage") {
 } else if (cmd === "debt") {
   const items = [];
   // 1. Code markers. ponytail: = a deliberate shortcut with a known ceiling (highest value to settle).
-  const grep = lines(git(root, "grep", "-n", "-I", "-E", "ponytail:|FIXME|HACK|XXX|TODO", "--", ".", ":!docs", ":!backlog", ":!*.md", ":!.github").out);
+  const grep = lines(git(root, "grep", "-n", "-I", "-w", "-E", "ponytail:|FIXME|HACK|XXX|TODO", "--", ".", ":!docs", ":!backlog", ":!*.md", ":!.github", ":!*lock.json", ":!*lock.yaml", ":!*.lock", ":!*.min.*", ":!*.map").out);
   for (const l of grep) {
     const [f, n, ...txt] = l.split(":");
     const text = txt.join(":").trim().slice(0, 140);
-    const kind = /ponytail:/.test(text) ? "shortcut" : /FIXME|HACK|XXX/.test(text) ? "fixme" : "todo";
+    const kind = /ponytail:/.test(text) ? "shortcut" : /\b(FIXME|HACK|XXX)\b/.test(text) ? "fixme" : "todo";
     items.push({ kind, where: `${f}:${n}`, text, rank: { shortcut: 1, fixme: 2, todo: 6 }[kind] });
   }
   // 2. Review leftovers on merged tasks: unknowns (unverified) and nits.

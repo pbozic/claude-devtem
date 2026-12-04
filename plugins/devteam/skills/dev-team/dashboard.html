@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dev team dashboard</title>
+<!-- Served by dashboard.mjs, which injects the data, the live flag and the media prefix. Self-contained: no network. -->
+<style>
+:root{
+  --bg:#0b0d12;--bg2:#10131a;--panel:#151922;--panel2:#1b2030;--line:#252b3a;--text:#e7e9f0;--dim:#8a92a6;--faint:#4a5268;
+  --ok:#3fb950;--bad:#f85149;--warn:#d29922;--info:#58a6ff;
+  --s-blocked:#6e7681;--s-ready:#58a6ff;--s-building:#e3b341;--s-gate:#f0883e;--s-review:#bc8cff;--s-brief:#39c5cf;--s-awaiting:#f778ba;--s-merged:#3fb950;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#17203a 0%,transparent 60%),radial-gradient(900px 500px at 110% 10%,#2a1838 0%,transparent 55%),var(--bg);color:var(--text);font:14px/1.45 system-ui,"Segoe UI",Inter,sans-serif}
+a{color:var(--info);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--info)}
+.dim{color:var(--dim)}.faint{color:var(--faint)}
+.wrap{max-width:1500px;margin:0 auto;padding:0 22px 40px}
+
+/* header */
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(11,13,18,.72);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:17px;margin:0;letter-spacing:.01em}
+.live{width:9px;height:9px;border-radius:50%;background:var(--faint)}
+.live.on{background:var(--ok);box-shadow:0 0 0 0 rgba(63,185,80,.7);animation:ping 2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(63,185,80,.6)}70%{box-shadow:0 0 0 9px rgba(63,185,80,0)}100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px;white-space:nowrap}
+.chip b{font-variant-numeric:tabular-nums}
+.chip.red{border-color:var(--bad);color:var(--bad);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.55}}
+.search{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;width:200px}
+
+/* section titles */
+h2.sec{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+h2.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+
+/* pipeline diagram */
+.flow{background:linear-gradient(180deg,rgba(27,32,48,.75),rgba(21,25,34,.75));border:1px solid var(--line);border-radius:16px;padding:8px 6px 0;margin-top:18px;overflow:hidden}
+.flow svg{width:100%;height:auto;display:block}
+.node{cursor:pointer}
+.node rect.box{fill:#121620;stroke-width:1.5;transition:fill .3s}
+.node:hover rect.box{fill:#1a2030}
+.node.sel rect.box{fill:#1c2336;stroke-width:2.5}
+.node .count{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;fill:var(--text)}
+.node .label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;fill:var(--dim)}
+.node.zero .count{fill:var(--faint)}
+.node.hot rect.glow{animation:glow 2.2s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:.15}50%{opacity:.55}}
+.edge{fill:none;stroke:#2c3346;stroke-width:2}
+.edge.on{stroke:#3a4560}
+.edge.loop{stroke-dasharray:5 6}
+.edge.loop.on{stroke:#7a3b3b;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-22}}
+.tag{font-size:10.5px;fill:var(--dim);cursor:pointer}
+.tag:hover{fill:var(--text)}
+.particle{filter:drop-shadow(0 0 4px currentColor)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;padding:6px 14px 12px;font-size:12px;color:var(--dim)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* on the line */
+.now{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.tcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;overflow:hidden;transition:border-color .2s,transform .2s}
+.tcard:hover{border-color:var(--info);transform:translateY(-1px)}
+.tcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.tcard .top{display:flex;gap:10px;align-items:center}
+.tcard .id{font-weight:700;font-size:12.5px;color:var(--c)}
+.tcard .title{font-weight:600;margin-top:2px}
+.avatar{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:700;color:#0b0d12;flex:none}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:11.5px;color:var(--dim)}
+.pill.high{color:var(--bad);border-color:#5a2a2a}.pill.medium{color:var(--warn);border-color:#4d3d1c}.pill.low{color:var(--ok);border-color:#1f4227}
+.track{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:10px}
+.track span{height:5px;border-radius:3px;background:#232938;position:relative;overflow:hidden}
+.track span.done{background:var(--c);opacity:.5}
+.track span.cur{background:var(--c)}
+.track span.cur::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:translateX(-100%);animation:shimmer 1.8s infinite}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.lenses{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+.lens{font-size:11px;padding:0 7px;border-radius:6px;border:1px solid var(--line)}
+.lens.approve{color:var(--ok);border-color:#1f4227}.lens.changes{color:var(--bad);border-color:#5a2a2a}.lens.pending{color:var(--warn);border-color:#4d3d1c;animation:blink 1.6s infinite}
+.empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--dim);text-align:center}
+
+/* two-column middle */
+.mid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+@media(max-width:1000px){.mid{grid-template-columns:1fr}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;min-width:0}
+.pill.stalled{color:var(--warn);border-color:#4d3d1c}
+.story{padding:7px 0;border-bottom:1px solid #1d2230;cursor:pointer}
+.story:last-child{border-bottom:0}
+.story .row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.story .t{font-weight:600}
+.bar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:#1f2433;margin-top:6px}
+.bar span{height:100%;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.kids{display:none;margin:6px 0 2px;font-size:12.5px}
+.story.open .kids{display:block}
+.kid{display:flex;gap:8px;align-items:center;padding:2px 0}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.feed .ev{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #1d2230;cursor:pointer}
+.feed .ev:last-child{border-bottom:0}
+.feed .ev.fresh{animation:fresh 2.4s ease-out}
+@keyframes fresh{0%{background:rgba(88,166,255,.25)}100%{background:transparent}}
+.feed .when{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+.arrow{color:var(--dim);font-size:12px}
+
+/* board */
+.board{display:grid;grid-template-columns:repeat(8,minmax(150px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
+.lane{background:rgba(21,25,34,.6);border:1px solid var(--line);border-radius:12px;padding:8px;min-height:80px;transition:box-shadow .3s,border-color .3s}
+.lane.sel{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 0 24px -6px var(--c)}
+.lane h3{margin:2px 4px 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--c);display:flex;justify-content:space-between}
+.card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;font-size:12.5px}
+.card:hover{border-color:var(--info)}
+.card .id{color:var(--c);font-weight:700;font-size:11.5px}
+.card.flash{animation:flash 2.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--c),0 0 22px var(--c)}100%{box-shadow:none}}
+.more{width:100%;margin-top:2px;font-size:12px;color:var(--dim)}
+
+/* side */
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.box h4{margin:0 0 8px;font-size:13px}
+.media{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.media img,.media video{width:100%;border-radius:8px;border:1px solid var(--line)}
+
+/* drawer */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s;z-index:30}
+#scrim.on{opacity:1;pointer-events:auto}
+#detail{position:fixed;top:0;right:0;width:min(760px,100%);height:100%;background:var(--bg2);border-left:1px solid var(--line);overflow:auto;padding:20px 24px;z-index:31;transform:translateX(102%);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#detail.on{transform:none}
+#detail h2{margin:4px 0 6px;font-size:18px}
+#detail h3{margin:20px 0 6px;font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+#detail .track{max-width:520px}
+#detail .steps{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:520px;font-size:9.5px;color:var(--dim);text-transform:uppercase;margin-top:3px}
+pre{white-space:pre-wrap;background:#07090d;border:1px solid var(--line);padding:8px;border-radius:8px;font-size:12px;max-height:280px;overflow:auto}
+.close{float:right}
+
+/* toasts */
+#toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:40}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:10px;padding:9px 12px;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:tin .35s cubic-bezier(.2,.8,.2,1)}
+.toast.out{animation:tout .4s forwards}
+@keyframes tin{from{transform:translateY(14px);opacity:0}}
+@keyframes tout{to{transform:translateX(30px);opacity:0}}
+
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.particle{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><span class="live" id="live" title="live"></span><h1 id="pname">Dev team</h1><span class="dim" id="pmeta"></span></div>
+  <div class="chips" id="chips"></div>
+  <input class="search" id="q" placeholder="Filter: id, title, @agent…" autocomplete="off">
+</div></header>
+
+<div class="wrap">
+  <div class="flow"><svg id="flow" viewBox="0 0 1240 290" role="img" aria-label="Pipeline"></svg>
+    <div class="legend" id="legend"></div></div>
+
+  <h2 class="sec">On the line</h2>
+  <div class="now" id="now"></div>
+
+  <div class="mid">
+    <div><h2 class="sec">Stories</h2><div class="box" id="stories"></div></div>
+    <div><h2 class="sec">Activity</h2><div class="box feed" id="feed"></div></div>
+  </div>
+
+  <h2 class="sec">Board</h2>
+  <div class="board" id="board"></div>
+
+  <h2 class="sec">Project</h2>
+  <div class="side" id="side"></div>
+</div>
+
+<div id="scrim"></div><aside id="detail" aria-live="polite"></aside><div id="toasts"></div>
+
+<script>
+const LIVE = /*LIVE*/false;
+const PREFIX = /*PREFIX*/"";
+let D = /*DATA*/null;
+
+const STAGES = ["blocked","ready","building","gate","review","brief","awaiting you","merged"];
+const CVAR = {"blocked":"--s-blocked","ready":"--s-ready","building":"--s-building","gate":"--s-gate","review":"--s-review","brief":"--s-brief","awaiting you":"--s-awaiting","merged":"--s-merged"};
+const HINT = {"blocked":"waiting on other tasks","ready":"can start now","building":"an agent is coding","gate":"verify + checks","review":"lens reviewers","brief":"knowledge brief","awaiting you":"your merge call","merged":"done"};
+const ACTIVE = ["building","gate","review","brief","awaiting you"];
+const col = (s) => getComputedStyle(document.documentElement).getPropertyValue(CVAR[s]).trim();
+const cv = (s) => "var(" + CVAR[s] + ")";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const href = (p) => PREFIX + p.split("/").map(encodeURIComponent).join("/");
+const $ = (id) => document.getElementById(id);
+const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : Math.floor(s / 86400) + "d ago"; };
+const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const initials = (o) => (o || "?").replace(/^devteam:/, "").split(/[-_ ]/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+const avatar = (o) => '<span class="avatar" title="@' + esc(o || "unassigned") + '" style="background:hsl(' + hue(o) + ',65%,68%)">' + esc(initials(o)) + "</span>";
+const track = (stage) => { const i = STAGES.indexOf(stage); return '<div class="track">' + STAGES.map((_, k) => '<span class="' + (k < i ? "done" : k === i ? (stage === "merged" ? "done" : "cur") : "") + '"></span>').join("") + "</div>"; };
+
+const stalled = (t) => ACTIVE.includes(t.stage) && t.stage !== "awaiting you" && Date.now() - t.updated > 3 * 864e5;
+let sel = null, query = "", open = null, showAllStories = false;
+const expanded = new Set();
+const openStories = new Set();
+let prevStage = null;
+const events = [];
+
+function visible(t) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return (t.id + " " + t.title + " @" + t.owner + " " + t.kind).toLowerCase().includes(q);
+}
+
+/* ---------- pipeline diagram ---------- */
+function flow() {
+  const by = Object.fromEntries(STAGES.map((s) => [s, D.tasks.filter((t) => t.stage === s && visible(t))]));
+  const W = 128, H = 84, Y = 78, X = (i) => 22 + i * 152, cx = (i) => X(i) + W / 2, my = Y + H / 2;
+  const dayAgo = Date.now() - 864e5;
+  const recentMerged = by["merged"].filter((t) => t.updated > dayAgo).length;
+  let s = "<defs>" + STAGES.map((st) => '<radialGradient id="g' + STAGES.indexOf(st) + '"><stop offset="0" stop-color="' + col(st) + '" stop-opacity=".9"/><stop offset="1" stop-color="' + col(st) + '" stop-opacity="0"/></radialGradient>').join("") +
+    '<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3a4560"/></marker></defs>';
+  // forward edges with particles flowing into busy stages
+  for (let i = 0; i < STAGES.length - 1; i++) {
+    const to = STAGES[i + 1], n = to === "merged" ? recentMerged : by[to].length;
+    const d = "M" + (X(i) + W + 2) + "," + my + " L" + (X(i + 1) - 4) + "," + my;
+    const on = n > 0 && to !== "ready";
+    s += '<path class="edge' + (on ? " on" : "") + '" d="' + d + '" marker-end="url(#ah)"/>';
+    if (on) for (let k = 0; k < Math.min(3, n); k++)
+      s += '<circle class="particle" r="3.2" fill="' + col(to) + '" style="color:' + col(to) + '"><animateMotion dur="1.6s" begin="' + (k * 0.53).toFixed(2) + 's" repeatCount="indefinite" path="' + d + '"/></circle>';
+  }
+  // rework loop: gate failures and review changes go back to building
+  const rework = D.tasks.filter((t) => visible(t) && ((t.stage === "gate" && t.review?.gate && !t.review.gate.ok) || (t.review?.lenses || []).some((l) => l.verdict === "changes"))).length;
+  const loop = "M" + cx(4) + "," + Y + " C" + cx(4) + "," + (Y - 78) + " " + cx(2) + "," + (Y - 78) + " " + cx(2) + "," + (Y - 4);
+  s += '<path class="edge loop' + (rework ? " on" : "") + '" d="' + loop + '" marker-end="url(#ah)"/>';
+  s += '<text x="' + cx(3) + '" y="' + (Y - 64) + '" text-anchor="middle" class="tag" style="fill:' + (rework ? "#f85149" : "#4a5268") + '">↺ fixes' + (rework ? " · " + rework : "") + "</text>";
+  if (rework) s += '<circle class="particle" r="3" fill="#f85149" style="color:#f85149"><animateMotion dur="2.2s" repeatCount="indefinite" path="' + loop + '"/></circle>';
+  // nodes
+  STAGES.forEach((st, i) => {
+    const ts = by[st], n = ts.length, hot = n > 0 && ACTIVE.includes(st);
+    s += '<g class="node' + (n ? "" : " zero") + (hot ? " hot" : "") + (sel === st ? " sel" : "") + '" data-stage="' + st + '" tabindex="0">';
+    s += '<rect class="glow" x="' + (X(i) - 18) + '" y="' + (Y - 18) + '" width="' + (W + 36) + '" height="' + (H + 36) + '" rx="30" fill="url(#g' + i + ')" opacity="' + (hot ? .35 : 0) + '"/>';
+    s += '<rect class="box" x="' + X(i) + '" y="' + Y + '" width="' + W + '" height="' + H + '" rx="14" stroke="' + col(st) + '" stroke-opacity="' + (n ? 1 : .35) + '"/>';
+    s += '<text class="count" x="' + cx(i) + '" y="' + (Y + 44) + '" text-anchor="middle">' + n + "</text>";
+    s += '<text class="label" x="' + cx(i) + '" y="' + (Y + 66) + '" text-anchor="middle">' + st + "</text>";
+    s += "<title>" + st + ": " + HINT[st] + "</title></g>";
+    // what's there: up to 4 task ids under each active node (agents' initials as dots)
+    if (st !== "merged" && st !== "blocked" && st !== "ready") {
+      ts.slice(0, 4).forEach((t, k) => {
+        const y = Y + H + 22 + k * 17;
+        s += '<circle cx="' + (X(i) + 10) + '" cy="' + (y - 4) + '" r="5" fill="hsl(' + hue(t.owner) + ',65%,68%)"><title>@' + esc(t.owner) + "</title></circle>";
+        s += '<text class="tag" data-id="' + esc(t.id) + '" x="' + (X(i) + 20) + '" y="' + y + '">' + esc(t.id) + "</text>";
+      });
+      if (ts.length > 4) s += '<text class="tag" data-stage="' + st + '" x="' + (X(i) + 20) + '" y="' + (Y + H + 22 + 4 * 17) + '">+' + (ts.length - 4) + " more</text>";
+    } else if (st === "merged") {
+      const all = D.tasks.filter(visible).length || 1;
+      const pct = Math.round((n / all) * 100);
+      s += '<rect x="' + X(i) + '" y="' + (Y + H + 14) + '" width="' + W + '" height="6" rx="3" fill="#1f2433"/>';
+      s += '<rect x="' + X(i) + '" y="' + (Y + H + 14) + '" width="' + (W * pct / 100) + '" height="6" rx="3" fill="' + col(st) + '"/>';
+      s += '<text class="tag" x="' + cx(i) + '" y="' + (Y + H + 36) + '" text-anchor="middle">' + pct + "% of tasks" + (recentMerged ? " · " + recentMerged + " in 24h" : "") + "</text>";
+    } else {
+      s += '<text class="tag" x="' + cx(i) + '" y="' + (Y + H + 22) + '" text-anchor="middle">' + HINT[st] + "</text>";
+    }
+  });
+  $("flow").innerHTML = s;
+  $("legend").innerHTML = '<span><i style="background:' + cv("building") + '"></i>dots flow into stages with work in them</span><span><i style="background:#f85149"></i>↺ rework loop: red gate or review changes send the task back to building</span><span class="faint">click a stage to filter · click a task id to open it</span>';
+}
+
+/* ---------- on the line ---------- */
+function now() {
+  const ts = D.tasks.filter((t) => ACTIVE.includes(t.stage) && visible(t)).sort((a, b) => STAGES.indexOf(b.stage) - STAGES.indexOf(a.stage) || b.updated - a.updated);
+  $("now").innerHTML = ts.length ? ts.map((t) => {
+    const r = t.review;
+    const lenses = r ? '<div class="lenses">' + (r.gate ? '<span class="lens ' + (r.gate.ok ? "approve" : "changes") + '">gate ' + (r.gate.ok ? "✓" : "✗") + "</span>" : "") + r.lenses.map((l) => '<span class="lens ' + l.verdict + '">' + esc(l.lens) + (l.verdict === "approve" ? " ✓" : l.verdict === "changes" ? " ✗" : " …") + "</span>").join("") + "</div>" : "";
+    return '<div class="tcard" data-id="' + esc(t.id) + '" style="--c:' + cv(t.stage) + '"><div class="top">' + avatar(t.owner) + '<div style="min-width:0"><div class="id">' + esc(t.id) + " · " + esc(t.stage) + '</div><div class="title">' + esc(t.title) + '</div></div></div>' +
+      track(t.stage) + lenses +
+      '<div class="meta"><span class="pill">' + esc(t.kind) + '</span><span class="pill ' + esc(t.risk) + '">risk ' + esc(t.risk || "?") + "</span>" + (t.est ? '<span class="pill">' + esc(t.est) + "</span>" : "") + (r ? '<span class="pill">round ' + r.round + "</span>" : "") + (t.tokens ? '<span class="pill">' + Math.round(t.tokens / 1000) + "k tok</span>" : "") + (t.media.length ? '<span class="pill">▣ ' + t.media.length + "</span>" : "") + (stalled(t) ? '<span class="pill stalled" title="no change for 3+ days: re-dispatch or move it back to To Do">⚠ stalled ' + ago(t.updated).replace(" ago", "") + "</span>" : '<span class="pill">' + ago(t.updated) + "</span>") + "</div></div>";
+  }).join("") : '<div class="empty">Nothing on the line right now. ' + D.tasks.filter((t) => t.stage === "ready").length + " tasks are ready: say <b>continue</b> to dispatch them.</div>";
+}
+
+/* ---------- stories ---------- */
+function stories() {
+  const rows = D.stories.map((s) => {
+    const kids = D.tasks.filter((t) => t.parent === s.id && visible(t));
+    const c = Object.fromEntries(STAGES.map((st) => [st, kids.filter((k) => k.stage === st).length]));
+    return { s, kids, c, done: c["merged"], active: ACTIVE.some((a) => c[a]) };
+  }).filter((r) => r.kids.length);
+  const live = rows.filter((r) => r.done < r.kids.length).sort((a, b) => b.active - a.active || b.done / b.kids.length - a.done / a.kids.length);
+  const finished = rows.length - live.length;
+  const shown = showAllStories ? live : live.slice(0, 10);
+  $("stories").innerHTML = (shown.map((r) => '<div class="story' + (openStories.has(r.s.id) ? " open" : "") + '" data-story="' + esc(r.s.id) + '"><div class="row"><span><span class="dim">' + esc(r.s.id) + "</span> <span class=\"t\">" + esc(r.s.title) + "</span>" + (r.active ? ' <span class="pill" style="color:' + cv("building") + '">active</span>' : "") + '</span><span class="dim">' + r.done + "/" + r.kids.length + "</span></div>" +
+    '<div class="bar">' + STAGES.slice().reverse().map((st) => r.c[st] ? '<span title="' + st + ": " + r.c[st] + '" style="width:' + (100 * r.c[st] / r.kids.length) + "%;background:" + cv(st) + '"></span>' : "").join("") + "</div>" +
+    '<div class="kids">' + r.kids.map((k) => '<div class="kid" data-id="' + esc(k.id) + '"><span class="dot" style="background:' + cv(k.stage) + '"></span><b>' + esc(k.id) + "</b> " + esc(k.title) + ' <span class="dim">· ' + esc(k.stage) + "</span></div>").join("") + "</div></div>").join("") || '<div class="dim">No open stories.</div>') +
+    (live.length > 10 ? '<button class="more" data-act="stories">' + (showAllStories ? "show fewer" : "show all " + live.length) + "</button>" : "") +
+    (finished ? '<div class="dim" style="margin-top:8px">✓ ' + finished + " stories complete</div>" : "");
+}
+
+/* ---------- activity ---------- */
+function feed() {
+  const recent = D.tasks.filter(visible).slice().sort((a, b) => b.updated - a.updated).slice(0, 10);
+  const ev = events.slice(0, 6).map((e) => '<div class="ev fresh" data-id="' + esc(e.id) + '"><span class="dot" style="background:' + cv(e.to) + '"></span><b>' + esc(e.id) + '</b> <span class="arrow">' + esc(e.from) + " → </span><span style=\"color:" + cv(e.to) + '">' + esc(e.to) + '</span><span class="when">' + ago(e.at) + "</span></div>").join("");
+  $("feed").innerHTML = ev + recent.map((t) => '<div class="ev" data-id="' + esc(t.id) + '">' + avatar(t.owner) + '<div style="min-width:0"><b>' + esc(t.id) + "</b> " + esc(t.title) + '<div class="dim" style="font-size:12px"><span style="color:' + cv(t.stage) + '">●</span> ' + esc(t.stage) + "</div></div><span class=\"when\">" + ago(t.updated) + "</span></div>").join("");
+}
+
+/* ---------- board ---------- */
+function board() {
+  const rects = new Map([...document.querySelectorAll(".card[data-id]")].map((el) => [el.dataset.id, el.getBoundingClientRect()]));
+  $("board").innerHTML = STAGES.map((st) => {
+    let ts = D.tasks.filter((t) => t.stage === st && visible(t)).sort((a, b) => b.updated - a.updated);
+    const total = ts.length, cap = expanded.has(st) || sel === st ? 1e9 : 12;
+    ts = ts.slice(0, cap);
+    return '<div class="lane' + (sel === st ? " sel" : "") + '" id="lane-' + st.replace(" ", "-") + '" style="--c:' + cv(st) + '"><h3><span>' + st + "</span><span>" + total + "</span></h3>" +
+      ts.map((t) => '<div class="card" data-id="' + esc(t.id) + '" style="--c:' + cv(st) + '"><div class="id">' + esc(t.id) + (t.owner ? ' <span class="dim" style="font-weight:400">@' + esc(t.owner) + "</span>" : "") + "</div>" + esc(t.title) +
+        (t.review ? '<div class="lenses">' + t.review.lenses.map((l) => '<span class="lens ' + l.verdict + '">' + esc(l.lens) + "</span>").join("") + "</div>" : "") + "</div>").join("") +
+      (total > 12 && sel !== st ? '<button class="more" data-act="lane" data-lane="' + st + '">' + (expanded.has(st) ? "show fewer" : "+" + (total - cap) + " more") + "</button>" : "") + "</div>";
+  }).join("");
+  // FLIP: cards that moved slide from their old place; cards that changed stage flash.
+  for (const el of document.querySelectorAll(".card[data-id]")) {
+    const old = rects.get(el.dataset.id);
+    if (old) {
+      const r = el.getBoundingClientRect(), dx = old.left - r.left, dy = old.top - r.top;
+      if ((dx || dy) && el.animate) el.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+    if (events.some((e) => e.id === el.dataset.id && Date.now() - e.at < 8000)) el.classList.add("flash");
+  }
+}
+
+/* ---------- project boxes ---------- */
+function side() {
+  const prop = D.decisions.filter((d) => d.status === "proposed");
+  const media = (list) => '<div class="media">' + list.map((p) => /\.(mp4|webm|mov)$/i.test(p) ? '<video controls muted src="' + href(p) + '"></video>' : /\.zip$/i.test(p) ? '<a href="' + href(p) + '">' + esc(p) + " (trace)</a>" : '<a href="' + href(p) + '" target="_blank"><img loading="lazy" src="' + href(p) + '" title="' + esc(p) + '"></a>').join("") + "</div>";
+  $("side").innerHTML =
+    '<div class="box"><h4>Decisions waiting for you (' + prop.length + ")</h4>" + (prop.map((d) => '<div style="margin-bottom:6px"><a href="' + href(d.path) + '" target="_blank">' + esc(d.id) + "</a> " + esc(d.title) + '<div class="dim">' + esc(d.decision) + "</div></div>").join("") || '<span class="dim">none</span>') +
+    '<details style="margin-top:8px"><summary class="dim">All decisions (' + D.decisions.length + ")</summary>" + D.decisions.map((d) => esc(d.id) + ' <span class="dim">' + esc(d.status) + "</span> " + esc(d.title)).join("<br>") + "</details></div>" +
+    '<div class="box"><h4>Your understanding</h4>' + (D.own.coverage.map(esc).join("<br>") || '<span class="dim">no data</span>') + "</div>" +
+    '<div class="box"><h4>Debt</h4>' + (D.own.debt.slice(0, 12).map(esc).join("<br>") || '<span class="dim">none</span>') + "</div>" +
+    '<div class="box"><h4>Stale knowledge</h4>' + (D.stale.map(esc).join("<br>") || '<span class="dim">none</span>') + "</div>" +
+    (D.teammates ? '<div class="box"><h4>Teammates&#39; open PRs (' + D.teammates.length + ")</h4>" + (D.teammates.map((p) => '<a href="' + esc(p.url) + '" target="_blank">#' + p.n + "</a> @" + esc(p.who) + " " + esc(p.title) + '<div class="dim">' + esc(p.files.slice(0, 6).join(", ")) + (p.files.length > 6 ? " …" : "") + "</div>").join("") || '<span class="dim">none</span>') + "</div>" : "") +
+    (D.recentMedia.length ? '<div class="box"><h4>Recent media</h4>' + media(D.recentMedia.slice(0, 6)) + "</div>" : "");
+  side.media = media;
+}
+
+/* ---------- header ---------- */
+function head() {
+  const m = D.project, c = (s) => D.tasks.filter((t) => t.stage === s).length;
+  $("pname").textContent = m.name || "Dev team";
+  $("pmeta").textContent = [m.profile, m.mode, m.control && "control " + m.control].filter(Boolean).join(" · ");
+  $("live").className = "live" + (LIVE ? " on" : "");
+  $("live").title = LIVE ? "live: refreshes every 5 s" : "static snapshot " + new Date(m.generated).toLocaleString();
+  const active = ACTIVE.reduce((n, s) => n + c(s), 0);
+  $("chips").innerHTML = (D.red ? '<span class="chip red">● RED BASE since ' + esc(D.red.task) + "</span>" : "") +
+    '<span class="chip"><b>' + active + '</b> active</span>' + (D.tasks.filter(stalled).length ? '<span class="chip" style="color:var(--warn);border-color:#4d3d1c"><b>' + D.tasks.filter(stalled).length + "</b> stalled</span>" : "") + '<span class="chip"><b>' + c("ready") + '</b> ready</span><span class="chip"><b>' + c("blocked") + '</b> blocked</span>' +
+    (c("awaiting you") ? '<span class="chip" style="border-color:' + cv("awaiting you") + ";color:" + cv("awaiting you") + '"><b>' + c("awaiting you") + "</b> awaiting you</span>" : "") +
+    '<span class="chip"><b>' + c("merged") + "</b>/" + D.tasks.length + ' merged</span><span class="chip"><b>' + Math.round(D.tokens / 1000) + "k</b> tokens</span>" +
+    '<span class="chip dim">' + (LIVE ? "live" : "snapshot " + new Date(m.generated).toLocaleTimeString()) + "</span>";
+}
+
+/* ---------- detail drawer ---------- */
+function show(id) {
+  open = id;
+  const t = D.tasks.find((x) => x.id === id);
+  if (!t) return hide();
+  const r = t.review;
+  let h = '<button class="close" data-act="close">✕</button><div class="dim" style="font-weight:700;color:' + cv(t.stage) + '">' + esc(t.id) + " · " + esc(t.stage) + "</div><h2>" + esc(t.title) + "</h2>" +
+    '<div style="--c:' + cv(t.stage) + '">' + track(t.stage) + '<div class="steps">' + STAGES.map((s) => "<span" + (s === t.stage ? ' style="color:' + cv(s) + ';font-weight:700"' : "") + ">" + s + "</span>").join("") + "</div></div>" +
+    '<div class="meta">' + avatar(t.owner) + '<span class="pill">@' + esc(t.owner || "unassigned") + '</span><span class="pill">' + esc(t.kind) + (t.est ? " · " + esc(t.est) : "") + '</span><span class="pill ' + esc(t.risk) + '">risk ' + esc(t.risk || "?") + "</span>" + (t.branch ? '<span class="pill">⎇ ' + esc(t.branch) + "</span>" : "") + (t.milestone ? '<span class="pill">' + esc(t.milestone) + "</span>" : "") + '<span class="pill">updated ' + ago(t.updated) + "</span></div>";
+  if (t.blockedBy.length) h += "<h3>Waiting on</h3>" + t.blockedBy.map((b) => '<a href="#" data-id="' + esc(b) + '">' + esc(b) + "</a>").join(", ");
+  if (t.runs.length) h += "<h3>Agent runs</h3>" + t.runs.map((x) => esc(x.agent) + " · " + esc(x.model) + " · " + esc(x.status) + (x.tokens ? " · " + x.tokens.toLocaleString() + " tokens" : "")).join("<br>");
+  if (r) {
+    h += "<h3>Gate</h3>" + (r.gate ? '<span class="lens ' + (r.gate.ok ? "approve" : "changes") + '">' + (r.gate.ok ? "PASS" : "FAIL") + "</span> <code>" + esc(r.gate.cmd) + "</code>" : '<span class="dim">not run</span>') +
+      (r.checks ? "<details><summary>log</summary><pre>" + esc(r.checks) + "</pre></details>" : "") + (r.tools ? "<details><summary>security tools</summary><pre>" + esc(r.tools) + "</pre></details>" : "");
+    h += "<h3>Review panel · round " + r.round + "</h3>" + r.lenses.map((l) => '<div style="margin-bottom:6px"><span class="lens ' + l.verdict + '">' + esc(l.lens) + " " + l.verdict + '</span> <span class="dim">' + esc(l.model || "") + "</span>" + (l.findings.length ? "<ul>" + l.findings.map((f) => "<li><b>[" + esc(f.sev) + "]</b> " + esc(f.text) + "</li>").join("") + "</ul>" : "") + "</div>").join("") +
+      (r.folded.length ? '<div class="dim">folded into the main lens: ' + esc(r.folded.join(", ")) + "</div>" : "");
+  }
+  if (t.brief) h += "<h3>Brief</h3>" + esc(t.brief.tldr || "(not filled yet)") + ' · <a href="' + href(t.brief.path) + '" target="_blank">' + esc(t.brief.path) + "</a>";
+  if (t.tour) h += "<h3>Code tour</h3>" + esc(t.tour).split(";").map((s) => s.trim()).filter(Boolean).join("<br>");
+  if (t.decisions.length) h += "<h3>Decisions</h3>" + t.decisions.map((d) => esc(d.id + " " + d.title + " (" + d.status + ")")).join("<br>");
+  if (t.accepted) h += "<h3>Accepted</h3><code>" + esc(t.accepted) + "</code>";
+  const media = side.media || ((l) => "");
+  if (t.figma.length) h += "<h3>Design (Figma)</h3>" + t.figma.map((f) => f.png ? '<a href="' + esc(f.url) + '" target="_blank">frame</a>' + media([f.png]) : '<a href="' + esc(f.url) + '" target="_blank">' + esc(f.url) + '</a> <span class="dim">(not cached: figma.mjs pull)</span>').join("");
+  if (t.media.length) h += "<h3>" + (t.figma.length ? "Build" : "Media") + "</h3>" + media(t.media);
+  $("detail").innerHTML = h;
+  $("detail").classList.add("on");
+  $("scrim").classList.add("on");
+}
+function hide() { open = null; $("detail").classList.remove("on"); $("scrim").classList.remove("on"); }
+
+/* ---------- live diff: stage changes become events, toasts and flashes ---------- */
+function diff() {
+  const cur = new Map(D.tasks.map((t) => [t.id, t.stage]));
+  if (prevStage) for (const [id, st] of cur) {
+    const was = prevStage.get(id);
+    if (was && was !== st) {
+      events.unshift({ id, from: was, to: st, at: Date.now() });
+      toast(id, was, st);
+    }
+  }
+  events.splice(20);
+  prevStage = cur;
+}
+function toast(id, from, to) {
+  const t = D.tasks.find((x) => x.id === id);
+  const el = document.createElement("div");
+  el.className = "toast"; el.style.setProperty("--c", cv(to));
+  el.innerHTML = "<b>" + esc(id) + "</b> " + esc(t?.title || "") + '<div class="dim">' + esc(from) + ' → <b style="color:' + cv(to) + '">' + esc(to) + "</b></div>";
+  el.onclick = () => show(id);
+  $("toasts").prepend(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 400); }, 6000);
+}
+
+function render() { diff(); head(); flow(); now(); stories(); feed(); side(); board(); if (open) show(open); }
+
+/* ---------- interactions ---------- */
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (a) {
+    if (a.dataset.act === "close") return hide();
+    if (a.dataset.act === "lane") { const l = a.dataset.lane; expanded.has(l) ? expanded.delete(l) : expanded.add(l); return board(); }
+    if (a.dataset.act === "stories") { showAllStories = !showAllStories; return stories(); }
+  }
+  const idEl = e.target.closest("[data-id]");
+  if (idEl && !e.target.closest(".story > .row")) { e.preventDefault(); return show(idEl.dataset.id); }
+  const st = e.target.closest("[data-stage]");
+  if (st) {
+    sel = sel === st.dataset.stage ? null : st.dataset.stage;
+    flow(); board();
+    if (sel) $("lane-" + sel.replace(" ", "-")).scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    return;
+  }
+  const story = e.target.closest("[data-story]");
+  if (story) { const id = story.dataset.story; openStories.has(id) ? openStories.delete(id) : openStories.add(id); story.classList.toggle("open"); return; }
+  if (e.target.id === "scrim") hide();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if (open) hide(); else if (sel) { sel = null; flow(); board(); } }
+  if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); }
+  if (e.key === "Enter" && e.target.closest?.(".node")) e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+});
+$("q").addEventListener("input", (e) => { query = e.target.value.trim(); flow(); now(); stories(); feed(); board(); });
+
+render();
+if (LIVE) setInterval(() => fetch("/data.json").then((r) => r.json()).then((j) => { D = j; render(); }).catch(() => $("live").className = "live"), 5000);
+</script>
+</body>
+</html>

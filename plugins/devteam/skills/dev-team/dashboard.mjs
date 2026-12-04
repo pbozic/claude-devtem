@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
-import { extname, join, relative, resolve, sep } from "node:path";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { decisions, devteam, help, loadBacklog, loadRuns, reviewState, riskOf, staleKnowledge } from "./lib.mjs";
 
 help(import.meta.url);
@@ -75,7 +75,9 @@ function data() {
       risk: riskOf(t),
       est: t.estimate ?? "",
       parent: t.parent,
+      milestone: t.milestone,
       status: t.status,
+      updated: statSync(t.file).mtimeMs,
       stage: stageOf(t, ready, review, brief),
       blockedBy: t.blocked_by.filter((b) => !done(b)),
       branch: t.branch ?? "",
@@ -103,9 +105,10 @@ function data() {
   });
   const red = read(join(root, ".devteam", "red.json"));
   return {
-    project: { root, profile: dt.profile, mode: dt.mode, control: dt.control, generated: new Date().toISOString() },
+    project: { root, name: basename(root), profile: dt.profile, mode: dt.mode, control: dt.control, generated: new Date().toISOString() },
     red: red ? JSON.parse(red) : null,
     tasks,
+    stories: (bk?.tickets ?? []).filter((t) => t.kind === "story").map((s) => ({ id: s.id, title: s.title, status: s.status, milestone: s.milestone })),
     decisions: decs.map((d) => ({ id: d.id, title: d.title, status: d.status, kind: d.kind, decision: d.decision, path: d.rel })),
     stale: staleKnowledge(root).map((s) => `${s.doc} §${s.section}`),
     tokens: runs.reduce((n, r) => n + Number(r.tokens ?? 0), 0),
@@ -123,61 +126,12 @@ function data() {
   };
 }
 
-const PAGE = (initial, live, prefix) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dev team dashboard</title>
-<style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e6e8ee;--dim:#8a92a6;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--info:#58a6ff;--you:#bc8cff}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
-header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:16px;margin:0}.dim{color:var(--dim)}.pill{border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px}
-.board{display:grid;grid-template-columns:repeat(8,minmax(150px,1fr));gap:10px;padding:16px 20px;overflow-x:auto}
-.col h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 8px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
-.card:hover{border-color:var(--info)}.card .t{font-weight:600}.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
-.high{color:var(--bad)}.med{color:var(--warn)}.low{color:var(--ok)}.approve{color:var(--ok)}.changes{color:var(--bad)}.pending{color:var(--warn)}
-#detail{position:fixed;top:0;right:0;width:min(720px,100%);height:100%;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:18px 22px;display:none}
-#detail h3{margin:18px 0 6px;font-size:13px;color:var(--dim);text-transform:uppercase}pre{white-space:pre-wrap;background:#0b0d11;padding:8px;border-radius:6px;font-size:12px;max-height:260px;overflow:auto}
-.media{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.media img,.media video{width:100%;border-radius:6px;border:1px solid var(--line)}
-.side{padding:0 20px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-a{color:var(--info)}.close{float:right;cursor:pointer;color:var(--dim)}
-</style></head><body>
-<header><h1>Dev team</h1><span id="meta" class="dim"></span><span id="red"></span></header>
-<div class="board" id="board"></div><div class="side" id="side"></div><div id="detail"></div>
-<script>
-const STAGES=["blocked","ready","building","gate","review","brief","awaiting you","merged"];
-const PREFIX=${JSON.stringify(prefix)};let D=${initial};let open=null;
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const href=p=>PREFIX+p.split("/").map(encodeURIComponent).join("/");
-function card(t){const r=t.review;const lens=r?r.lenses.map(l=>'<span class="pill '+l.verdict+'">'+esc(l.lens)+'</span>').join(""):"";
-return '<div class="card" onclick="show(\\''+t.id+'\\')"><div class="t">'+esc(t.id)+' '+esc(t.title)+'</div><div class="row"><span class="pill">'+esc(t.kind)+'</span><span class="pill '+t.risk+'">risk '+t.risk+'</span>'+(t.owner?'<span class="pill">@'+esc(t.owner)+'</span>':'')+(r?'<span class="pill">round '+r.round+'</span>':'')+(t.tokens?'<span class="pill">'+Math.round(t.tokens/1000)+'k tok</span>':'')+(t.media.length?'<span class="pill">media '+t.media.length+'</span>':'')+'</div>'+(lens?'<div class="row">'+lens+'</div>':'')+'</div>'}
-function mediaHtml(list){return '<div class="media">'+list.map(p=>/\\.(mp4|webm|mov)$/i.test(p)?'<video controls src="'+href(p)+'"></video>':/\\.zip$/i.test(p)?'<a href="'+href(p)+'">'+esc(p)+' (trace)</a>':'<a href="'+href(p)+'" target="_blank"><img loading="lazy" src="'+href(p)+'" title="'+esc(p)+'"></a>').join("")+'</div>'}
-function show(id){open=id;const t=D.tasks.find(x=>x.id===id);const el=document.getElementById("detail");if(!t){el.style.display="none";return}
-let h='<span class="close" onclick="open=null;this.parentNode.style.display=\\'none\\'">✕ close</span><h2>'+esc(t.id)+' '+esc(t.title)+'</h2><div class="row"><span class="pill">'+t.stage+'</span><span class="pill">'+t.kind+' est:'+esc(t.est)+'</span><span class="pill '+t.risk+'">risk '+t.risk+'</span><span class="pill">@'+esc(t.owner)+'</span>'+(t.branch?'<span class="pill">'+esc(t.branch)+'</span>':'')+'</div>';
-if(t.blockedBy.length)h+='<h3>Waiting on</h3>'+esc(t.blockedBy.join(", "));
-if(t.runs.length)h+='<h3>Agent runs</h3>'+t.runs.map(r=>esc(r.agent)+' · '+esc(r.model)+' · '+esc(r.status)+(r.tokens?' · '+r.tokens.toLocaleString()+' tokens':'')).join("<br>");
-const r=t.review;if(r){h+='<h3>Gate</h3>'+(r.gate?(r.gate.ok?'<span class="approve">PASS</span>':'<span class="changes">FAIL</span>')+' <code>'+esc(r.gate.cmd)+'</code>':'none')+(r.checks?'<details><summary>log</summary><pre>'+esc(r.checks)+'</pre></details>':'')+(r.tools?'<details><summary>security tools</summary><pre>'+esc(r.tools)+'</pre></details>':'');
-h+='<h3>Review panel · round '+r.round+'</h3>'+r.lenses.map(l=>'<div><b class="'+l.verdict+'">'+esc(l.lens)+' '+l.verdict.toUpperCase()+'</b> <span class="dim">'+esc(l.model||"")+'</span>'+(l.findings.length?'<ul>'+l.findings.map(f=>'<li><b>['+f.sev+']</b> '+esc(f.text)+'</li>').join("")+'</ul>':'')+'</div>').join("")+(r.folded.length?'<div class="dim">folded into the main lens: '+esc(r.folded.join(", "))+'</div>':'')}
-if(t.brief)h+='<h3>Brief</h3>'+esc(t.brief.tldr||"(not filled yet)")+' · <a href="'+href(t.brief.path)+'">'+esc(t.brief.path)+'</a>';
-if(t.tour)h+='<h3>Code tour</h3>'+esc(t.tour).split(";").map(s=>s.trim()).filter(Boolean).join("<br>");
-if(t.decisions.length)h+='<h3>Decisions</h3>'+t.decisions.map(d=>esc(d.id+' '+d.title+' ('+d.status+')')).join("<br>");
-if(t.accepted)h+='<h3>Accepted</h3><code>'+esc(t.accepted)+'</code>';
-if(t.figma.length)h+='<h3>Design (Figma)</h3>'+t.figma.map(f=>f.png?'<a href="'+esc(f.url)+'" target="_blank">frame</a>'+mediaHtml([f.png]):'<a href="'+esc(f.url)+'" target="_blank">'+esc(f.url)+'</a> <span class="dim">(not cached: figma.mjs pull)</span>').join("");
-if(t.media.length)h+='<h3>'+(t.figma.length?'Build':'Media')+'</h3>'+mediaHtml(t.media);
-el.innerHTML=h;el.style.display="block"}
-function render(){const m=D.project;document.getElementById("meta").textContent=m.profile+' · '+m.mode+' · control '+m.control+' · '+D.tasks.length+' tasks · '+Math.round(D.tokens/1000)+'k tokens · updated '+new Date(m.generated).toLocaleTimeString();
-document.getElementById("red").innerHTML=D.red?'<span class="pill changes">RED BASE since '+esc(D.red.task)+'</span>':'';
-document.getElementById("board").innerHTML=STAGES.map(s=>{const ts=D.tasks.filter(t=>t.stage===s);return '<div class="col"><h2>'+s+' ('+ts.length+')</h2>'+ts.map(card).join("")+'</div>'}).join("");
-const prop=D.decisions.filter(d=>d.status==="proposed");
-document.getElementById("side").innerHTML='<div class="box"><b>Decisions waiting for you ('+prop.length+')</b><br>'+(prop.map(d=>'<a href="'+href(d.path)+'">'+esc(d.id)+'</a> '+esc(d.title)+'<div class="dim">'+esc(d.decision)+'</div>').join("")||'<span class="dim">none</span>')+'<br><b>All decisions</b><br>'+D.decisions.map(d=>esc(d.id)+' <span class="dim">'+esc(d.status)+'</span> '+esc(d.title)).join("<br>")+'</div>'
-+'<div class="box"><b>Stale knowledge</b><br>'+(D.stale.map(esc).join("<br>")||'<span class="dim">none</span>')+'</div>'
-+'<div class="box"><b>Your understanding</b><br>'+D.own.coverage.map(esc).join("<br>")+'</div>'
-+'<div class="box"><b>Debt</b><br>'+(D.own.debt.slice(0,12).map(esc).join("<br>")||'<span class="dim">none</span>')+'</div>'
-+(D.teammates?'<div class="box"><b>Teammates\' open PRs ('+D.teammates.length+')</b><br>'+(D.teammates.map(p=>'<a href="'+esc(p.url)+'" target="_blank">#'+p.n+'</a> @'+esc(p.who)+' '+esc(p.title)+'<div class="dim">'+esc(p.files.slice(0,6).join(", "))+(p.files.length>6?' …':'')+'</div>').join("")||'<span class="dim">none</span>')+'</div>':'')
-+'<div class="box"><b>Recent media</b>'+mediaHtml(D.recentMedia.slice(0,6))+'</div>';
-if(open)show(open)}
-render();
-${live ? 'setInterval(()=>fetch("/data.json").then(r=>r.json()).then(j=>{D=j;render()}).catch(()=>{}),5000);' : ""}
-</script></body></html>`;
+// The page lives in dashboard.html (plain HTML/JS, no template escaping); only the data, mode and media prefix are injected.
+const PAGE = (initial, live, prefix) =>
+  readFileSync(join(import.meta.dirname, "dashboard.html"), "utf8")
+    .split("/*DATA*/null").join(initial)
+    .split("/*LIVE*/false").join(String(live))
+    .split("/*PREFIX*/\"\"").join(JSON.stringify(prefix));
 
 if (args.includes("--serve")) {
   const port = Number(args[args.indexOf("--serve") + 1]) || 4747;
