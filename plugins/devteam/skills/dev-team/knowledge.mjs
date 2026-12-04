@@ -7,7 +7,7 @@
 // Stateless: derived from git each time. Docs without a baseline are reported as unverified.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { git, help, skillDir, staleKnowledge } from "./lib.mjs";
+import { agentType, git, help, skillDir, staleKnowledge } from "./lib.mjs";
 
 help(import.meta.url);
 const [rootArg, cmd = "stale", arg] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -40,6 +40,6 @@ if (cmd === "init") {
   for (const s of stale) console.log(`${s.doc}§${s.section}  ${s.why}${s.paths.length ? `: ${s.paths.join(", ")}` : ""}`);
   const list = stale.map((s) => `${s.doc}§${s.section}`).join("; ");
   console.log(
-    `refresh  Agent(subagent_type: "devteam:knowledge-agent", model: "sonnet", prompt: "Refresh knowledge. Project root ${root}. Stale: ${list}. Update only these sections from source, then run knowledge.mjs <root> baseline <doc> per doc. Knowledge script: ${join(skillDir, "knowledge.mjs")}.")`,
+    `refresh  Agent(subagent_type: "${agentType(root, "knowledge-agent")}", model: "sonnet", prompt: "Refresh knowledge. Project root ${root}. Stale: ${list}. Update only these sections from source, then run knowledge.mjs <root> baseline <doc> per doc. Knowledge script: ${join(skillDir, "knowledge.mjs")}.")`,
   );
 } else fail(`unknown command ${cmd}`);

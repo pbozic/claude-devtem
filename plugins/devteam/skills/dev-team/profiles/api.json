@@ -1,14 +1,57 @@
 {
   "description": "Backend service, API, CLI or library. No UI design, content or browser QA.",
-  "packs": ["devteam-core"],
-  "agents": ["product-manager", "tech-lead", "backend-dev", "engineer", "qa", "knowledge-agent"],
-  "kinds": { "be": "backend-dev", "app": "engineer", "tech": "tech-lead", "qa": "qa" },
-  "skip": ["discovery-site-audit", "redirects", "seo", "legal-pages", "content-strategist", "images", "design", "mockups"],
-  "skills": {
-    "backend-dev": ["ponytail", "migration"],
-    "engineer": ["ponytail"],
-    "tech-lead": ["ponytail", "ponytail-review", "caveman-review", "security-review"],
-    "kind:bug": ["investigate-first", "surgical-patch"]
+  "packs": [
+    "devteam-core"
+  ],
+  "agents": [
+    "product-manager",
+    "tech-lead",
+    "backend-dev",
+    "engineer",
+    "qa",
+    "knowledge-agent"
+  ],
+  "kinds": {
+    "be": "backend-dev",
+    "app": "engineer",
+    "tech": "tech-lead",
+    "qa": "qa"
   },
-  "verify": "the repo's test command + contract tests for changed interfaces"
+  "skip": [
+    "discovery-site-audit",
+    "redirects",
+    "seo",
+    "legal-pages",
+    "content-strategist",
+    "images",
+    "design",
+    "mockups"
+  ],
+  "skills": {
+    "backend-dev": [
+      "ponytail",
+      "migration"
+    ],
+    "engineer": [
+      "ponytail"
+    ],
+    "tech-lead": [
+      "ponytail",
+      "ponytail-review",
+      "caveman-review",
+      "security-review"
+    ],
+    "kind:bug": [
+      "investigate-first",
+      "surgical-patch"
+    ]
+  },
+  "verify": "the repo's test command + contract tests for changed interfaces",
+  "lenses": [
+    "code",
+    "security",
+    "data",
+    "perf"
+  ],
+  "mcp": {}
 }

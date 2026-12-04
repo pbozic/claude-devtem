@@ -15,10 +15,11 @@
 // Prints a summary. --dry-run runs the checks and prints the plan (incl. the verify command); it changes nothing.
 // Human ownership: a risk:high task needs docs/briefs/<task-id>.md (on the branch or the base) before it merges
 // (--no-brief overrides, and is recorded). Step 3 also appends "Accepted: <git user> <date> merge=<sha> brief=<path>"
-// to the task file. Afterwards it lists docs/code/ knowledge sections made stale by the merge.
+// to the task file. Review panel: when review-brief.mjs planned lenses for the task (.devteam/reviews/<id>/), every
+// lens must be APPROVE; risk:high needs a panel at all (--no-review overrides, recorded). Afterwards it lists docs/code/ knowledge sections made stale by the merge.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { branchName, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
+import { branchName, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -101,8 +102,15 @@ const hasBrief = existsSync(join(root, briefRel)) || git(root, "cat-file", "-e",
 const risk = riskOf(t);
 if (risk === "high" && !hasBrief && !args.includes("--no-brief"))
   fail(`${t.id} is risk:high and has no ${briefRel}. Run brief.mjs ${rootArg} ${t.id} and the knowledge agent, review it with the user, or pass --no-brief (recorded).`);
+// Review panel: every planned lens APPROVE; risk:high must have had one.
+const panel = reviewState(root, t.id);
+const noReview = args.includes("--no-review");
+if (panel && !panel.approved && !noReview)
+  fail(`${t.id} review not approved: ${panel.lenses.filter((l) => l.verdict !== "approve").map((l) => `${l.lens} ${l.verdict}`).join(", ")}. Run review-brief.mjs ${rootArg} ${t.id} --collect, or pass --no-review (recorded).`);
+if (!panel && risk === "high" && !noReview) fail(`${t.id} is risk:high and was never reviewed: run review-brief.mjs ${rootArg} ${t.id}, or pass --no-review (recorded).`);
+const reviewTag = panel ? panel.lenses.map((l) => l.lens).join("+") : noReview ? "skipped(--no-review)" : "-";
 const user = git(root, "config", "user.name").out || "unknown";
-const accepted = `Accepted: ${user} ${new Date().toISOString().slice(0, 16).replace("T", " ")} risk=${risk} brief=${hasBrief ? briefRel : args.includes("--no-brief") ? "skipped(--no-brief)" : "-"}`;
+const accepted = `Accepted: ${user} ${new Date().toISOString().slice(0, 16).replace("T", " ")} risk=${risk} review=${reviewTag} brief=${hasBrief ? briefRel : args.includes("--no-brief") ? "skipped(--no-brief)" : "-"}`;
 const vcmd = verifyCommand(root);
 const taskRel =(file) => relative(root, file).replace(/\\/g, "/");
 

@@ -1,14 +1,60 @@
 {
   "description": "3D / Blender work: scenes, assets, materials, renders, driven by bpy scripts run headless. No web, SEO or browser skills.",
-  "packs": ["devteam-core", "devteam-3d"],
-  "agents": ["product-manager", "design-lead", "3d-artist", "image-generator", "qa", "knowledge-agent"],
-  "kinds": { "3d": "3d-artist", "design": "design-lead", "image": "image-generator", "tech": "3d-artist", "qa": "qa" },
-  "skip": ["discovery-site-audit", "redirects", "seo", "legal-pages", "content-strategist", "mockups-html", "quality-kit-web", "contracts"],
-  "skills": {
-    "design-lead": ["blender-bpy"],
-    "3d-artist": ["blender-bpy", "ponytail"],
-    "qa": ["blender-bpy"],
-    "kind:bug": ["investigate-first"]
+  "packs": [
+    "devteam-core",
+    "devteam-3d"
+  ],
+  "agents": [
+    "product-manager",
+    "design-lead",
+    "3d-artist",
+    "image-generator",
+    "qa",
+    "knowledge-agent"
+  ],
+  "kinds": {
+    "3d": "3d-artist",
+    "design": "design-lead",
+    "image": "image-generator",
+    "tech": "3d-artist",
+    "qa": "qa"
   },
-  "verify": "blender -b <file>.blend -P scripts/check.py (budgets, naming, missing textures) + a low-sample preview render compared with the reference"
+  "skip": [
+    "discovery-site-audit",
+    "redirects",
+    "seo",
+    "legal-pages",
+    "content-strategist",
+    "mockups-html",
+    "quality-kit-web",
+    "contracts"
+  ],
+  "skills": {
+    "design-lead": [
+      "blender-bpy"
+    ],
+    "3d-artist": [
+      "blender-bpy",
+      "ponytail"
+    ],
+    "qa": [
+      "blender-bpy"
+    ],
+    "kind:bug": [
+      "investigate-first"
+    ],
+    "lens:3d": [
+      "blender-bpy"
+    ]
+  },
+  "verify": "blender -b <file>.blend -P scripts/check.py (budgets, naming, missing textures) + a low-sample preview render compared with the reference",
+  "lenses": [
+    "3d",
+    "visual"
+  ],
+  "mcp": {
+    "3d-artist": [
+      "blender"
+    ]
+  }
 }

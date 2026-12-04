@@ -1,0 +1,16 @@
+{
+  "description": "devteam: condense test/lint/build output (PreToolUse Bash → quiet.mjs) and gate implementer 'done' reports on the verify command (SubagentStop). Only in projects whose CLAUDE.md has '## Dev team'.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/devteam-hooks.mjs\"", "timeout": 10 }]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/devteam-hooks.mjs\"", "timeout": 900 }]
+      }
+    ]
+  }
+}

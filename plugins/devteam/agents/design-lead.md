@@ -42,9 +42,9 @@ Never read code.
 
 ## Reviews (a task and a branch, or the base branch for visual QA)
 
-Compare against the page slice and `system.md` only. Visual only: no code or behavior checks. If the prompt is a review brief, follow it exactly. DOM/script checks first (overflow, ≥44px targets, contrast); at most 2 screenshots.
+Compare against the page slice and `system.md` only. Visual only: no code or behavior checks. DOM/script checks first (overflow, ≥44px targets, contrast); at most 2 screenshots.
 
-Verdict **APPROVED** or **CHANGES**: numbered, ≤15 lines, one finding per line `file, problem, fix`.
+A **review brief file** (the `visual` lens from `review-brief.mjs`): follow it exactly, write its verdict file (`APPROVE`/`CHANGES`, then `- [blocker|major|minor] path:line — problem → fix`) and reply with only the one line it asks for. Otherwise (visual QA on the base): verdict **APPROVED** or **CHANGES**, numbered, ≤15 lines, one finding per line `file, problem, fix`.
 
 ## House rules
 

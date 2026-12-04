@@ -1,6 +1,6 @@
 {
   "name": "devteam",
-  "version": "2.3.0",
-  "description": "Studio workflow for any project type: 13 role subagents, dev-team playbook, project profiles, risk tiers, semantic briefs and knowledge layer, Backlog.md tracker, quality gates.",
+  "version": "2.4.0",
+  "description": "Studio workflow for any project type: 14 role subagents (incl. lens reviewer), dev-team playbook, project profiles, risk tiers, semantic briefs and knowledge layer, Backlog.md tracker, review panel with a checks gate, per-project agent profiles (scoped MCP/skills), token-saving hooks.",
   "author": { "name": "Primož Božič" }
 }

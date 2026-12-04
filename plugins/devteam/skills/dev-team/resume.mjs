@@ -3,12 +3,13 @@
 //   node resume.mjs <project-root> [--limit N]
 // Sections: project (profile, mode incl. a due schedule switch, control, tracker), red base, open runs with
 // their resume step, awaiting review (the unreviewed backlog), next dispatches (next.mjs, top N, default 3),
-// backlog health (counts, errors; warnings only counted), CHANGE inbox per owner, stale knowledge, token use.
+// backlog health (counts, errors; warnings only counted), review panel per In Review task, CHANGE inbox per owner,
+// stale knowledge, stale generated agents (.claude/agents/devteam-*.md vs the plugin + profile), token use.
 // Drill down only when a line asks for it: next.mjs, backlog.mjs, runs.mjs list, changes.mjs list, knowledge.mjs.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { devteam, help, projectAt, skillDir, staleKnowledge } from "./lib.mjs";
+import { agentProfiles, devteam, help, loadBacklog, loadProfile, projectAt, renderAgent, reviewState, skillDir, staleKnowledge } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -37,6 +38,21 @@ const errs = bl.filter((l) => l.startsWith("ERROR"));
 const warns = bl.filter((l) => l.startsWith("warn"));
 out.push(`backlog  ${bl[0] ?? "-"} | ${errs.length} error(s), ${warns.length} warning(s)${errs.length || warns.length ? " → backlog.mjs <root>" : ""}`);
 errs.slice(0, 3).forEach((e) => out.push(`  ${e}`));
+const inReview = loadBacklog(root)?.tickets.filter((t) => t.status === "review") ?? [];
+for (const t of inReview) {
+  const st = reviewState(root, t.id);
+  const v = st ? st.lenses.map((l) => `${l.lens} ${l.verdict}${l.findings.length ? `(${l.findings.length})` : ""}`).join(", ") : "not reviewed → review-brief.mjs <root> " + t.id;
+  out.push(`review   ${t.id} ${st?.approved ? "APPROVED → brief/merge" : `round ${st?.round ?? 0}: ${v}`}`);
+}
+const agentsDir = join(root, ".claude", "agents");
+if (existsSync(join(root, ".claude", "settings.json"))) {
+  const p = loadProfile(dt.profile);
+  const stale = agentProfiles(root, p).filter((a) => a.generate).filter((a) => {
+    const f = join(agentsDir, `devteam-${a.agent}.md`);
+    return !existsSync(f) || readFileSync(f, "utf8") !== renderAgent(a, p.name);
+  });
+  if (stale.length) out.push(`agents   ${stale.length} generated agent(s) stale (${stale.map((a) => a.agent).join(", ")}) → profile.mjs agents <root> (per machine)`);
+}
 const ch = run("changes.mjs", root, "list");
 if (ch[0] && !/^no inbox|open changes 0/.test(ch[0])) out.push(`changes  ${ch[0]} → changes.mjs <root> list`);
 const stale = staleKnowledge(root);

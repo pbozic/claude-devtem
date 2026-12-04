@@ -11,7 +11,7 @@
 // list fills in a missing branch/worktree from an agent/<task>-* branch.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { OPEN, devteam, git, help, lines, loadRuns, nextTime, runsFile, worktrees } from "./lib.mjs";
+import { agentType, OPEN, devteam, git, help, lines, loadRuns, nextTime, runsFile, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -69,7 +69,7 @@ if (cmd === "start") {
     const when = r.status === "limit" ? `at ${time(r.resume)}, once: ` : "";
     const where = r.worktree ? ` Resume in ${r.worktree} on ${r.branch}.` : r.branch ? ` Resume on ${r.branch}.` : "";
     const iso = r.worktree ? "" : `isolation: "worktree", `;
-    console.log(`  resume ${when}SendMessage(${r.agent || "<agent id>"}, "continue from where you stopped"); agent gone → Agent(subagent_type: "devteam:${r.type}", ${iso}prompt: "Task ${r.task}. Project root ${root}. Control: ${control}. Mode: ${mode}. Kit: ${import.meta.dirname}.${where}")`);
+    console.log(`  resume ${when}SendMessage(${r.agent || "<agent id>"}, "continue from where you stopped"); agent gone → Agent(subagent_type: "${agentType(root, r.type)}", ${iso}prompt: "Task ${r.task}. Project root ${root}. Control: ${control}. Mode: ${mode}. Kit: ${import.meta.dirname}.${where}")`);
   }
 } else if (cmd === "cost") {
   const n = (r) => Number(r.tokens ?? 0);

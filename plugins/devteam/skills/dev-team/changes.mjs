@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { help } from "./lib.mjs";
+import { agentType, help } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -91,7 +91,7 @@ if (cmd === "add") {
     if (owner === "lead") console.log("  → yours (the brief)");
     else
       console.log(
-        `  → Agent(subagent_type: "devteam:${owner}", model: "sonnet", prompt: "Apply CHANGEs ${ids} from backlog/changes.md. Project root ${root}. Edit only the named sections and their slices; bump version and change log; commit; then run node ${script} ${root} done ${ids}.")`,
+        `  → Agent(subagent_type: "${agentType(root, owner)}", model: "sonnet", prompt: "Apply CHANGEs ${ids} from backlog/changes.md. Project root ${root}. Edit only the named sections and their slices; bump version and change log; commit; then run node ${script} ${root} done ${ids}.")`,
       );
   }
 } else {

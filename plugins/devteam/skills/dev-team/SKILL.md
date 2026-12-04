@@ -25,17 +25,17 @@ Scripts are in this skill's base directory (`<skill>`, the **kit**). Run them wi
 |---|---|
 | `resume.mjs` | **one digest for "continue X"**: profile/mode, red base, open runs, awaiting review, next dispatches, backlog health, inbox, stale knowledge, tokens |
 | `next.mjs` | ready tasks with the exact `Agent(...)` dispatch: model by risk/size, control, skills from the profile, review cap |
-| `review-brief.mjs` | targeted reviewer prompt: diff, ACs, risk points, weakened tests, size threshold |
+| `review-brief.mjs` | **review panel**: gate (checks once), lenses (code/security/ui/data/perf/visual/3d) with files + model, briefs in files, `--collect` one fix list, `--approve <lens>` |
 | `brief.mjs` | the semantic brief skeleton for the human, plus the knowledge-agent dispatch |
-| `merge.mjs` | safe merge: brief gate for risk:high, Accepted line, Done, cleanup, verify, stale-knowledge note |
+| `merge.mjs` | safe merge: panel must be APPROVE, brief gate for risk:high, Accepted line, Done, cleanup, verify, stale-knowledge note |
 | `knowledge.mjs` | `docs/code/` init, stale sections, baseline |
-| `profile.mjs` | project profiles: list / show / apply (enables the skill packs per project) |
+| `profile.mjs` | project profiles: list / show (roster) / apply (skill packs + agent profiles) / agents (writes `.claude/agents/devteam-*.md`) |
 | `backlog.mjs` | validator, waves, ready list; `--status` writes status docs 90–92 |
 | `projects.mjs` · `changes.mjs` · `runs.mjs` | registry and mode schedule · CHANGE inbox · run log (`cost` = tokens) |
-| `quiet.mjs` | `-- <cmd>`: PASS line or failure lines only (agents run all tests/builds through it) |
+| `quiet.mjs` | `-- <cmd>`: PASS line or failure lines only. The plugin's hooks apply it automatically to test/lint/build commands |
 | `render-docs.mjs` | `docs/*.md` → branded HTML + PDF |
 
-Load a `reference/` file only when its trigger applies: `documents.md` (masters, slices, publishing), `control.md` (pair/review mode), `lanes.md` (adopt, hotfix, maintenance, retro), `resilience.md` (crash, usage limits), `parallel.md` (more than 4 agents, worktree or lock errors).
+Load a `reference/` file only when its trigger applies: `review.md` (panel details, round loop, agent profiles, hooks), `documents.md` (masters, slices, publishing), `control.md` (pair/review mode), `lanes.md` (adopt, hotfix, maintenance, retro), `resilience.md` (crash, usage limits), `parallel.md` (more than 4 agents, worktree or lock errors).
 
 ```
 docs/*.md masters (WHAT) ─▶ Backlog.md stories → tasks (risk, est, skills) ─▶ agents on agent/<task> branches
@@ -46,7 +46,7 @@ docs/*.md masters (WHAT) ─▶ Backlog.md stories → tasks (risk, est, skills)
 
 | Command | What you do |
 |---|---|
-| **"new project X"** | 1. Ask: folder (default: next to recent projects), client, one-line goal, **profile** (`profile.mjs list`: site, webapp, api, ios, blender; combine with `+`), git remote, tracker (local/Jira).<br>2. `git init` with an initial commit. Copy `templates/docs/` → `docs/` (only the masters the profile uses), `templates/brand.json` + `logo.svg` → `docs/`, and `templates/AGENTS.md` → root. Append it to an existing `AGENTS.md`; `backlog init` also writes one, and nothing gets discarded.<br>3. `backlog init "<X>" --defaults`. Run `backlog config set remoteOperations false`, and set statuses to `Backlog, To Do, In Progress, In Review, Done`.<br>4. Add the `## Dev team` section to `CLAUDE.md`, `.devteam/` to `.gitignore`, then run `profile.mjs apply <root>` and commit (incl. `.claude/settings.json`).<br>5. `projects.mjs add "<X>" <path> mode=lean`.<br>6. Start Phase 1. |
+| **"new project X"** | Ask: folder, client, one-line goal, **profile** (`profile.mjs list`; combine with `+`), git remote, tracker. Then follow `reference/lanes.md` §New project. |
 | **"adopt X"** / existing code | Follow `reference/lanes.md` §Adopt: knowledge baseline first, no fixes. |
 | **"continue X"** | 1. `projects.mjs get X`. If the path is missing on this machine, offer to clone the `remote`.<br>2. `resume.mjs <root>`, and nothing else unless a line points you on (open runs → `reference/resilience.md`).<br>3. Report where things stand and the next step in ≤8 lines. |
 | **"list projects"** | `projects.mjs list` |
@@ -62,6 +62,7 @@ docs/*.md masters (WHAT) ─▶ Backlog.md stories → tasks (risk, est, skills)
 - Base branch: main
 - Stack: <one line>
 - Run/preview: <command or URL>
+- Verify: <one command: tests + lint + types> (used by the review gate, the done-hook and merge.mjs; default package.json verify/test)
 - Docs artifact: <url or ->
 - Lessons: <the 3 newest retro lessons, one line each>
 ```
@@ -73,6 +74,7 @@ The profile (`profile.mjs show <name>`) decides:
 - the **phases and document sections** it **skips**. For example ios, blender and api skip the site audit, SEO, redirects and web legal pages; skipped sections are written `N/A — profile <name>`.
 - the **skills** each agent may use. `next.mjs` writes them into every prompt as `Skills: a, b` (or `none`). Agents use only those, so a Blender task never loads web design skills.
 - the **skill packs** enabled for the project. `profile.mjs apply` writes `enabledPlugins` into the project's `.claude/settings.json`, so other packs don't even list their descriptions there: devteam-core everywhere, devteam-web for site/webapp, devteam-brand for site, devteam-mobile for ios, devteam-3d for blender.
+- the **agent profiles**: each role gets only its MCP servers, skills and project rules. `profile.mjs apply` writes `.claude/agents/devteam-<agent>.md`, which the scripts dispatch automatically. Per-project tweaks go in `.claude/devteam-agents.json` (`reference/review.md` §Agent profiles). Planners assign from the roster in `profile.mjs show`.
 
 The generic `engineer` covers any stack via its area slice (`docs/tech/<area>.md`). Specialists exist only where the workflow differs: `3d-artist` (bpy scripts, renders, budgets) and the web devs. A new stack (Android, Unity, …) = a new profile JSON + an area slice + optionally a skill pack. It never needs a new playbook.
 
@@ -84,7 +86,7 @@ The generic `engineer` covers any stack via its area slice (`docs/tech/<area>.md
 | Parallel agents | ≤ 2 | ≤ 5 |
 | Unreviewed backlog cap | 3 | 6 |
 | Design directions | 1 direction + variations | 3 directions |
-| Code review | est:M/L and every risk:med/high task. XS/S low risk: the dev's DoD plus QA | every task |
+| Review panel | gate-only for XS/S risk:low; otherwise the primary lens, plus security/data as their own reviewers at med; ≤3 reviewers; other lenses folded in | every triggered lens is its own reviewer |
 | Status report | at milestones | weekly / on request |
 | Discovery | audit + redirects (site) | + competitor and reference analysis |
 
@@ -97,7 +99,7 @@ Every work task carries `risk:low|med|high` (planners set it; `backlog.mjs` warn
 | Tier | Examples | Gate |
 |---|---|---|
 | low | styling, copy, isolated cleanup | review per mode; mechanical brief, batched into the status report |
-| med | CRUD, UI state, integrations, ordinary bugs | tech-lead review; brief by the knowledge agent (Sonnet) before the user accepts |
+| med | CRUD, UI state, integrations, ordinary bugs | review panel; brief by the knowledge agent (Sonnet) before the user accepts |
 | high | business invariants, authn/authz, payments, migrations, concurrency, privacy, architecture | **plan first** (the agent replies `STATUS: plan`; the user approves, or you approve when it's within the user's standing approval; then SendMessage "approved, implement"), forced `review` control (never auto), default-model review with adversarial tests, full brief, **`merge.mjs` refuses without a brief** |
 
 Rules:
@@ -108,10 +110,9 @@ Rules:
 - **Knowledge layer**. `docs/code/` describes the code as it is now. `merge.mjs` prints stale sections; once a few are stale (or at each gate), dispatch the one batched refresh line from `knowledge.mjs <root>`.
 - Before accepting a high-risk change, the user should be able to explain its purpose, entry point, data flow, invariants, failure behavior and where to debug it. Offer "quiz TASK-x" (knowledge agent, active recall). It's optional and never proof of correctness.
 
-## Watching the code: tours, explain, quiz (no diff dumps)
+## Watching the code
 
-- **Code tour**: implementers write `Tour:` into the task's `## Packet` (3–6 spots `path:line, what/why`) and put it in their report. On "tour TASK-x", walk the spots one at a time, citing each `path:line` with its one-line what/why, and wait for "next". A question or change request goes to the same agent. Worktree paths stay valid until cleanup; after the merge, the same relative path is in the main checkout.
-- **"explain <topic|TASK-x>"** → knowledge-agent `Explain …` (source-grounded, ≤20 lines). **"quiz TASK-x"** → knowledge-agent `Quiz …`.
+"tour TASK-x", "explain <topic|TASK-x>", "quiz TASK-x" → `reference/review.md` §Watching the code. Never dump diffs into the chat.
 
 ## Documents (details: `reference/documents.md`)
 
@@ -145,7 +146,7 @@ Masters `docs/01–06` have one owner each. Implementers read **slices** only: a
    - Validate with `backlog.mjs`. Publish.
 4. **Build.** Dispatch from `next.mjs <root>`. Then:
    - Plan replies (risk:high) go to the user, or get auto-approved within their standing approval.
-   - Review comes from `review-brief.mjs <root> <id>`: design → design-lead, code → tech-lead. With `Review: pr`, push and open a PR with `gh pr create`.
+   - **Review panel** (`reference/review.md`): run `review-brief.mjs <root> <id>`. It runs the checks once (gate). A FAIL goes straight back to the implementer. On a PASS it prints one `Agent(...)` line per lens: send them in ONE message, then end your turn. When all have replied (one line each), run `--collect` and send the fix list as-is to the implementer. Re-run `review-brief.mjs`: only the lenses that asked for changes, or whose files changed, run again. Exact one-line fixes get `--approve <lens>` after a grep. Round 4 stops with ESCALATE → ask the user. With `Review: pr`, push and open a PR with `gh pr create`.
    - On APPROVE: brief per risk tier → "Ready to merge: <branch> — <TL;DR>". Merge only on the user's OK (or a standing "auto-merge approved" for **low** risk only) with `merge.mjs <root> <id>` (`--dry-run` first if unsure). Then `runs.mjs <root> end <id> tokens=<n>`.
    - A red base blocks merges until `merge.mjs <root> --recheck` passes.
 5. **Story QA.** When a story's tasks are merged, `qa` verifies it on the base: ACs plus the profile's gates. UI stories also get design-lead visual QA. Failures become `bug` tasks.
@@ -166,8 +167,8 @@ Masters `docs/01–06` have one owner each. Implementers read **slices** only: a
 - **Token economy** (every mode):
   - Every agent has a `tools:` allowlist, so no MCP tool schemas get inherited, plus a `maxTurns` cap. Keep it that way when adding agents.
   - Skills come from the profile, and packs are enabled per project. Large skills load only when named.
-  - Tests, builds and renders run through `quiet.mjs`.
-  - Reviews come from `review-brief.mjs`: read only the diff and named files, verdict ≤15 lines. Exact fixes get no re-review, just a mechanical check (grep or the verify command).
+  - Tests, lints, builds and renders run through `quiet.mjs`. The plugin's PreToolUse hook rewrites plain test/lint/build commands automatically. Its SubagentStop hook re-runs verify when an implementer reports `STATUS: done` and sends a red result back to that implementer. Neither failure reaches your context.
+  - Review panel: briefs live in files (`.devteam/reviews/<id>/`), so you only ever see a plan line, one line per reviewer and the `--collect` fix list. Reviewers read only their lens's files and never run tests. Cheap models by default (Sonnet code; Haiku for ui/perf; Opus only for risk:high or est:L).
   - Fresh agents over resumed giants: never resume past ~300k context; give each phase a fresh planner.
   - Implementers read only their packet refs, `docs/code/CODEMAP.md` §their module, the files they change and those files' direct imports. No repo exploration.
   - Research caps: ~30 fetches, no fan-out unless allowed; "unknown + why" is a valid answer.
@@ -175,5 +176,5 @@ Masters `docs/01–06` have one owner each. Implementers read **slices** only: a
   - Reports: STATUS/TASK/BRANCH/CHANGED/VERIFY/TOUR/NOTES in ≤25 lines. Details go to task notes, the repo or the inbox.
   - "continue X" = `resume.mjs` only. Find token sinks with `runs.mjs cost`, and act on them at the retro.
 - **CHANGE inbox** (`backlog/changes.md`): agents append, `changes.mjs <root> list` groups by owner, ONE batched cheap run per owner, and the owner closes with `changes.mjs <root> done <ids>`.
-- **Each check runs once**: the dev runs tests and the DoD; the tech-lead reviews code; the design-lead reviews visuals; qa checks story behavior and gates; the knowledge-agent writes the explanation.
+- **Each check runs once**: the dev runs tests and the DoD; the gate re-runs verify once; each review lens is checked by one reviewer; qa checks story behavior and gates; the knowledge-agent writes the explanation.
 - Tasks that edit the same files run sequentially; independent tasks run in the background. Ask the user only at gates, for high-risk plans, scope changes, acceptances and merges. Push only for PR review or when the user asks.

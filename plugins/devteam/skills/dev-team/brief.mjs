@@ -13,7 +13,7 @@
 // --print writes nothing and prints the brief instead.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { branchName, devteam, git, help, lines, loadBacklog, riskOf } from "./lib.mjs";
+import { agentType, branchName, devteam, git, help, lines, loadBacklog, riskOf } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -140,6 +140,6 @@ if (lite) console.log("agent    none: risk:low, the mechanical brief is enough. 
 else {
   const model = risk === "high" ? "" : `model: "sonnet", `;
   console.log(
-    `agent    Agent(subagent_type: "devteam:knowledge-agent", ${model}prompt: "Brief ${t.id}. Project root ${root}. File docs/briefs/${t.id}.md. Diff: git diff ${A}..${B}. Fill every <!-- --> from the source and diff; verify, don't trust reports.")`,
+    `agent    Agent(subagent_type: "${agentType(root, "knowledge-agent")}", ${model}prompt: "Brief ${t.id}. Project root ${root}. File docs/briefs/${t.id}.md. Diff: git diff ${A}..${B}. Fill every <!-- --> from the source and diff; verify, don't trust reports.")`,
   );
 }
