@@ -217,6 +217,8 @@ clean.push(del.ok ? `branch ${branch} deleted` : `branch kept (${one(del.err)})`
 console.log(`merged   ${branch} → ${base} as ${mergeSha} (${changed.length} files)`);
 console.log(`task     ${task}`);
 console.log(`cleanup  ${clean.join("; ")}`);
+// The user wrote this one: their understanding of those modules is fresh.
+if (t.labels.includes("human")) spawnSync(process.execPath, [join(import.meta.dirname, "own.mjs"), "mark", root, "wrote", t.id], { stdio: "inherit" });
 const stale = staleKnowledge(root);
 if (stale.length)
   console.log(`knowledge ${stale.length} stale section(s): ${stale.slice(0, 4).map((s) => `${s.doc}§${s.section}`).join(", ")}${stale.length > 4 ? ", …" : ""} (knowledge.mjs ${rootArg} for the refresh dispatch)`);

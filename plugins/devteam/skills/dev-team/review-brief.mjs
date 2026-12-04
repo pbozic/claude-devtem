@@ -469,6 +469,8 @@ for (const l of lenses) {
   const b = [];
   b.push(`# Review ${t.id}, lens: ${l.lens}`);
   b.push(`Task "${t.title}" (${t.kind}, est:${t.estimate ?? "?"}, risk:${tier}${t.risk ? "" : " suggested"}). Project root ${root}.`);
+  if (t.labels.includes("human"))
+    b.push("Written by the user by hand (a learning task). Same bar, same severities; but each finding says WHY in one clause (the principle), and point out one thing done well in the verdict's first line after APPROVE/CHANGES.");
   if (TIERS.indexOf(pathTier) > TIERS.indexOf(tier)) b.push(`Risk mismatch: labelled ${tier}, changed paths suggest ${pathTier}. Review at ${pathTier}; say so in your verdict.`);
   if (isPrimary && oversize) b.push(`Scope: ${changedLines} changed lines in ${behavioral.length} behavioral files (threshold ~400 / 8). Check the size is justified, or list a logical split.`);
   if (onBase) b.push(`Committed straight on ${base} (no worktree): ${own.join(" ")}. Ignore uncommitted files in the checkout (other agents' work).`);

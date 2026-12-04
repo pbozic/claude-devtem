@@ -8,6 +8,7 @@
 // Project: red base, proposed decisions, stale knowledge, token spend.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { spawnSync } from "node:child_process";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { decisions, devteam, help, loadBacklog, loadRuns, reviewState, riskOf, staleKnowledge } from "./lib.mjs";
 
@@ -109,6 +110,11 @@ function data() {
     stale: staleKnowledge(root).map((s) => `${s.doc} §${s.section}`),
     tokens: runs.reduce((n, r) => n + Number(r.tokens ?? 0), 0),
     recentMedia: media.sort((a, b) => b.mtime - a.mtime).slice(0, 12).map((m) => m.path),
+    // Ownership: understanding coverage and the debt ledger (own.mjs), as printed lines.
+    own: (() => {
+      const r = (c) => spawnSync(process.execPath, [join(import.meta.dirname, "own.mjs"), c, root], { encoding: "utf8" }).stdout.split(/\r?\n/).filter(Boolean);
+      return { coverage: r("coverage"), debt: r("debt") };
+    })(),
     // Team mode: teammates' open PRs from pr.mjs's cache (no network call from the dashboard).
     teammates: (() => {
       const c = read(join(root, ".devteam", "prs.json"));
@@ -164,6 +170,8 @@ document.getElementById("board").innerHTML=STAGES.map(s=>{const ts=D.tasks.filte
 const prop=D.decisions.filter(d=>d.status==="proposed");
 document.getElementById("side").innerHTML='<div class="box"><b>Decisions waiting for you ('+prop.length+')</b><br>'+(prop.map(d=>'<a href="'+href(d.path)+'">'+esc(d.id)+'</a> '+esc(d.title)+'<div class="dim">'+esc(d.decision)+'</div>').join("")||'<span class="dim">none</span>')+'<br><b>All decisions</b><br>'+D.decisions.map(d=>esc(d.id)+' <span class="dim">'+esc(d.status)+'</span> '+esc(d.title)).join("<br>")+'</div>'
 +'<div class="box"><b>Stale knowledge</b><br>'+(D.stale.map(esc).join("<br>")||'<span class="dim">none</span>')+'</div>'
++'<div class="box"><b>Your understanding</b><br>'+D.own.coverage.map(esc).join("<br>")+'</div>'
++'<div class="box"><b>Debt</b><br>'+(D.own.debt.slice(0,12).map(esc).join("<br>")||'<span class="dim">none</span>')+'</div>'
 +(D.teammates?'<div class="box"><b>Teammates\' open PRs ('+D.teammates.length+')</b><br>'+(D.teammates.map(p=>'<a href="'+esc(p.url)+'" target="_blank">#'+p.n+'</a> @'+esc(p.who)+' '+esc(p.title)+'<div class="dim">'+esc(p.files.slice(0,6).join(", "))+(p.files.length>6?' …':'')+'</div>').join("")||'<span class="dim">none</span>')+'</div>':'')
 +'<div class="box"><b>Recent media</b>'+mediaHtml(D.recentMedia.slice(0,6))+'</div>';
 if(open)show(open)}

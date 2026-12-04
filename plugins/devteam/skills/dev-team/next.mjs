@@ -112,10 +112,27 @@ const awaiting = backlog.tickets.filter((t) => t.status === "review");
 const cap = REVIEW_CAP[mode] ?? 3;
 const FEATURE = ["design", "image", "fe", "be", "app", "3d"];
 const held = awaiting.length >= cap ? ready.filter((id) => !inFlight(id) && FEATURE.includes(byId.get(id).kind)) : [];
+// Human tasks (label human): the user writes them; agents never take them (the panel reviews the user's branch).
+const isHuman = (t) => t.labels.includes("human");
+// Debt share (CLAUDE.md "- Debt share: 20%"): while done debt work is below the share, debt tasks go first.
+const doneWork = backlog.tickets.filter((t) => t.status === "done" && t.kind && t.kind !== "story");
+const share = Number(String(dt["debt share"] ?? "20").replace("%", "")) / 100;
+const debtBehind = doneWork.filter((t) => t.labels.includes("debt")).length < share * Math.max(doneWork.length, 1);
 const todo = ready
-  .filter((id) => !inFlight(id) && !held.includes(id))
+  .filter((id) => !inFlight(id) && !held.includes(id) && !isHuman(byId.get(id)))
   .map((id) => byId.get(id))
-  .sort((a, b) => prio[a.priority] - prio[b.priority] || chain(b.id) - chain(a.id) || a.id.localeCompare(b.id, "en", { numeric: true }));
+  .sort(
+    (a, b) =>
+      (debtBehind ? (b.labels.includes("debt") ? 1 : 0) - (a.labels.includes("debt") ? 1 : 0) : 0) ||
+      prio[a.priority] - prio[b.priority] ||
+      chain(b.id) - chain(a.id) ||
+      a.id.localeCompare(b.id, "en", { numeric: true }),
+  );
+const yours = backlog.tickets.filter((t) => isHuman(t) && t.status !== "done");
+// Hands-on (CLAUDE.md "- Hands-on: 1/10"): below that share of done work written by the user, suggest one.
+const [hn, hd] = String(dt["hands-on"] ?? "1/10").split("/").map(Number);
+const handsBehind = hd > 0 && doneWork.filter(isHuman).length < (hn / hd) * Math.max(doneWork.length, 1);
+const candidate = handsBehind && !yours.length ? todo.find((t) => ["fe", "be", "app", "tech", "bug"].includes(t.kind) && ["S", "M"].includes(t.estimate) && !t.labels.includes("trivial") && riskOf(t) !== "high") : null;
 
 const modeSrc = opt("--mode") ? "--mode" : sched ? `schedule: ${sched.note}` : "CLAUDE.md";
 console.log(
@@ -127,6 +144,9 @@ if (awaiting.length)
     `awaiting review ${awaiting.length}/${cap}: ${awaiting.map((t) => `${t.id}${riskOf(t) === "high" ? " (HIGH)" : ""}`).join(", ")}${held.length ? ` | HELD ${held.length} feature task(s): review, brief or merge first; spare slots go to qa/bug/tech/knowledge work` : ""}`,
   );
 if (errors.length) console.log(`WARNING backlog has ${errors.length} error(s): run backlog.mjs ${root}`);
+if (yours.length) console.log(`yours (you write these; agents won't): ${yours.map((t) => `${t.id} ${t.title} [${t.status}]`).join("; ")} → when done: review-brief.mjs <root> <id> <your branch>`);
+if (candidate) console.log(`hands-on: you've written under ${hn}/${hd} of the done work. Suggest you take ${candidate.id} "${candidate.title}" yourself: backlog task edit ${candidate.id} -l human (or "coach me on ${candidate.id}")`);
+if (debtBehind && todo.some((t) => t.labels.includes("debt"))) console.log(`debt share below ${Math.round(share * 100)}%: debt tasks go first`);
 const batch = new Set(todo.slice(0, limit).map((x) => x.id));
 todo.slice(0, limit).forEach((t, i) => {
   const [m, why] = model(t);

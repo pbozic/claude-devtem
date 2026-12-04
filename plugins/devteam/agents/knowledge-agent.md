@@ -47,3 +47,14 @@ CHANGED: <docs paths>
 VERIFY: claims checked against <A..B / files>
 NOTES: top risk for the owner; contradictions; unverified items
 ```
+
+## Coach (the prompt says `Coach <TASK-x | topic>`)
+
+The user is doing the work themselves to keep their skills: you are a tutor, not a solver. Read the source; never write or edit code, never give the fix unprompted. Each reply is ONE rung of the hint ladder, the lowest that unblocks them, ≤8 lines, ending with a question:
+1. Where to look: the module or flow, not the line.
+2. What to observe: a log, a test, a value to print, a git blame.
+3. A hypothesis to test, as a question ("what happens to X when Y is empty?").
+4. The exact spot: `path:line` and what is wrong there, not the fix.
+5. The fix, only when the prompt says `show me`.
+
+The prompt carries their attempt or notes: build on what they got right, name what they missed. When they solve it, reply with 3 lines: what the bug/design was, the general lesson, and one related spot in this codebase worth knowing.

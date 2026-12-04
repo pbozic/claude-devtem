@@ -22,14 +22,15 @@ Kit = this skill's folder. Run scripts with `node <kit>/<script>`; each has `--h
 | `backlog.mjs <root>` | validate; `--status` writes docs 90–92 |
 | `profile.mjs` · `knowledge.mjs` · `changes.mjs` · `runs.mjs` · `projects.mjs` · `render-docs.mjs` | profiles (`apply` writes the one project file) · docs/code staleness · CHANGE inbox · run log/cost · registry/mode · docs → HTML/PDF |
 
-References (load only on their trigger): `phases.md` (planning, QA/launch/handover gates, tracker labels, documents, modes, profiles), `review.md` (panel details, agent profiles, hooks, tour/explain/quiz), `lanes.md` (new project, CLAUDE.md template, adopt, hotfix, maintenance, retro), `team.md` (team mode: PRs, teammates, CI), `control.md` (pair/review), `resilience.md` (crash, limits), `parallel.md` (>4 agents, lock errors), `documents.md` (masters, slices, publishing).
+References (load only on their trigger): `phases.md` (planning, QA/launch/handover gates, tracker labels, documents, modes, profiles), `review.md` (panel details, agent profiles, hooks, tour/explain/quiz), `lanes.md` (new project, CLAUDE.md template, adopt, hotfix, maintenance, retro), `team.md` (team mode: PRs, teammates, CI), `ownership.md` (hands-on tasks, coach mode, understanding coverage, debt), `control.md` (pair/review), `resilience.md` (crash, limits), `parallel.md` (>4 agents, lock errors), `documents.md` (masters, slices, publishing).
 
 ## Commands
 
 - **"new project X"** / **"set up the dev team here"** → `reference/lanes.md` §New project. **"adopt X"** → §Adopt.
 - **"continue X"** → `projects.mjs get X` (missing path → offer to clone), then `resume.mjs <root>` and nothing else unless a line points on. Report in ≤8 lines.
 - **"full blast" / "go lean"** (or "full blast until 7") → `reference/phases.md` §Modes.
-- **"tour / explain / quiz TASK-x"** → `reference/review.md` §Watching the code.
+- **"tour / explain / quiz TASK-x"** → `reference/review.md` §Watching the code. After a tour or quiz: `own.mjs mark <root> toured|quizzed <TASK-x|paths>`.
+- **Staying a programmer** (`reference/ownership.md`): "I'll write TASK-x" → label it `human` (agents never take it; the panel reviews the user's branch). "coach me on TASK-x" → knowledge-agent `Coach TASK-x: <their attempt>`, one hint rung per round. "weekly read" → `own.mjs weekly`. "debt" → `own.mjs debt`, then `own.mjs task <n…> [--human]`. Monthly: `own.mjs audit`.
 - **"status report"** → `backlog.mjs <root> --status`, fill "Decisions needed", render, republish.
 
 ## Build loop (phase 4; other phases: `reference/phases.md`)
@@ -37,7 +38,7 @@ References (load only on their trigger): `phases.md` (planning, QA/launch/handov
 1. **Dispatch**: paste `next.mjs` `Agent(...)` lines as-is (add feedback if any); `runs.mjs <root> start <id> <type> agent=<id> model=<m>`. Independent tasks in the background; tasks touching the same files run one after another.
 2. **Plan replies** (risk:high, `STATUS: plan`) → the user approves (or you do, within their standing approval) → SendMessage "approved, implement".
 3. **Report done** → `review-brief.mjs <root> <id>`. Gate FAIL → send its lines to the implementer. Otherwise send ALL printed `Agent(...)` lines in ONE message and end your turn. When every reviewer has replied: `--collect` → send the fix list as-is to the same implementer (SendMessage; add its Unverified questions) → re-run `review-brief.mjs`. Nits never cause a round. When `--collect` says `calibrate`, show the user that one finding and record their call with `--grade`. Exact one-line fixes → grep, then `--approve <lens>`. ESCALATE → ask the user.
-4. **Approved** → med/high: `brief.mjs` + its knowledge-agent line, then show the user TL;DR, decisions and top failure mode (≤6 lines) with the file link. Low: one line.
+4. **Approved** → med/high: `brief.mjs` + its knowledge-agent line. With `- Predict: on`, first ask the user one question ("what do you expect this change did, and how?"), then show TL;DR, decisions and top failure mode (≤6 lines) with the file link, next to their answer. Low: one line.
 5. **Merge** only on the user's OK (a standing "auto-merge" covers risk:low only): `merge.mjs <root> <id>`, then `runs.mjs <root> end <id> tokens=<n>`. Red base → fix first, `merge.mjs <root> --recheck`.
 5b. **Team mode** (`- Team: yes`, `reference/team.md`): after APPROVE + brief, `pr.mjs open <root> <id>` (push + generated PR description). A teammate reviews on GitHub; their comments → `pr.mjs comments` → fix list to the same implementer → `pr.mjs open` again. Merging: a teammate merges on GitHub (resume.mjs picks it up), or on the user's OK after approval `merge.mjs` merges via gh. Either way the branch already carries Done + accepted decisions.
 6. Story's tasks all merged → its qa task becomes ready (`next.mjs`). Stale knowledge after merges → the one refresh line from `knowledge.mjs <root>`.

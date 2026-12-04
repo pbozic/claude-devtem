@@ -56,6 +56,18 @@ const proposed = decisions(root).filter((d) => d.status === "proposed");
 if (proposed.length) out.push(`decide   ${proposed.length} proposed decision(s) for the user: ${proposed.map((d) => `${d.id} ${d.title}`).join("; ")} → decisions.mjs accept|reject <root> <id>`);
 const due = decisions(root).filter((d) => d.reviewDue);
 if (due.length) out.push(`revisit  ${due.length} decision(s) accepted 30+ days ago: ${due.map((d) => d.id).join(", ")}: ask the user "still right?" → decisions.mjs reviewed <root> <ids>, or a superseding record`);
+// Ownership: understanding coverage, debt, and the opt-in rituals (reference/ownership.md).
+const cov = run("own.mjs", "coverage", root);
+if (cov[0] && !/ (\d+)\/\1 modules/.test(cov[0])) out.push(`own      ${cov[0]} → own.mjs coverage <root> (tour, quiz, or take a task yourself)`);
+const debt = run("own.mjs", "debt", root);
+if (debt[0] && !/: 0 item/.test(debt[0])) out.push(`debt     ${debt[0].replace(/^debt: /, "")} → own.mjs debt <root>`);
+if (/^on/i.test(dt["weekly read"] ?? "")) {
+  const w = run("own.mjs", "weekly", root);
+  if (w[0]?.startsWith("weekly read:")) out.push(`weekly   ${w[0].replace(/^weekly read: /, "read due: ")} → own.mjs weekly <root>`);
+}
+const ownState = join(root, ".devteam", "own.json");
+const lastAudit = existsSync(ownState) ? JSON.parse(readFileSync(ownState, "utf8")).lastAudit : null;
+if (!lastAudit || (Date.now() - new Date(lastAudit)) / 864e5 > 30) out.push(`audit    monthly simplification pass due → own.mjs audit <root> (one tech-lead dispatch)`);
 const stale = staleKnowledge(root);
 if (stale.length) out.push(`knowledge ${stale.length} stale section(s) → knowledge.mjs <root>`);
 const cost = run("runs.mjs", root, "cost");

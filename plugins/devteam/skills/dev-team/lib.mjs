@@ -15,7 +15,10 @@ export function help(url, args = process.argv.slice(2)) {
 }
 
 export const sh = (cmd, args, opts = {}) => {
-  const r = spawnSync(cmd, args, { encoding: "utf8", shell: process.platform === "win32" && cmd !== "git", ...opts });
+  // Windows runs npm shims (backlog.cmd, gh) through cmd.exe: quote arguments with spaces or metacharacters there.
+  const win = process.platform === "win32" && cmd !== "git";
+  const a = win ? args.map((x) => (/[\s"&|<>^()%!,;=]/.test(x) ? `"${String(x).replace(/"/g, '""')}"` : x)) : args;
+  const r = spawnSync(cmd, a, { encoding: "utf8", shell: win, ...opts });
   return { ok: r.status === 0, out: (r.stdout ?? "").trimEnd(), err: ((r.stderr ?? "").trim() || r.error?.message) ?? "" };
 };
 // GIT_OPTIONAL_LOCKS=0: read commands (status) never write the index; fewer "cannot lock" races with other git users.
@@ -287,7 +290,7 @@ export function modeNow(p, now = new Date()) {
 export const runsFile = (root) => join(root, ".devteam", "runs.json");
 export const OPEN = ["running", "limit"];
 // Awaiting the human: tasks In Review (implementer done, not merged). The unreviewed backlog cap counts these.
-export const REVIEW_CAP = { lean: 3, full: 6 };
+export const REVIEW_CAP = { lean: 2, full: 5 };
 
 // Living knowledge layer (docs/code/*.md). A doc's frontmatter "baseline: <sha>"; a section is stale when a
 // path it cites (`path` or `path:line`) changed in baseline..HEAD. Stateless: derived from git every time.

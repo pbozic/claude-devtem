@@ -26,6 +26,10 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 - Design source: <mockups (default) | figma <file url>>
 - Figma via: <auto | mcp | script> (auto: Figma's MCP server when the agent has it, else figma.mjs)
 - Token lint ignore: <optional globs the token lint skips>
+- Hands-on: <share of tasks the user writes; default 1/10>
+- Debt share: <share of slots for debt tasks; default 20%>
+- Predict: <on|off; default off>
+- Weekly read: <on|off; default off>
 - Security checks: <optional command for the security gate, e.g. semgrep / npm audit; default: audit + semgrep if installed>
 - Verify: <one command: tests + lint + types> (used by the review gate, the done-hook and merge.mjs; default package.json verify/test)
 - Docs artifact: <url or ->
