@@ -12,12 +12,18 @@
 // Risk (label risk:low|med|high, else suggested from the text): high forces Control review (never auto) and
 // "Plan first" (the agent replies STATUS: plan and waits) unless the task has the label plan:ok.
 // Profile (CLAUDE.md "Profile:", default site): adds "Skills: …" per agent and kind; warns on agents outside it.
+// Bundles (CLAUDE.md "- Bundle: off" disables): small related ready tasks of one agent (each XS/S, not risk:high, same
+// story or overlapping files, ≤3 tasks and ≤4 points: XS 1, S 2) go to ONE agent on ONE branch: it reads the
+// project once, and the panel reviews the bundle once. A bundle takes one slot.
+// Overlap: a task whose files (packet "Touches:", else the code paths among its references) overlap work in flight
+// (open agent branches' actual changes) or another dispatched task waits ("after TASK-x"): no merge-conflict rework.
+// Batch: the listing is one batch. Drive it to awaiting-you/merged, then a fresh coordinator session ("continue").
 // Review cap: when tasks In Review (waiting for the human) reach the cap (lean 3, full 6), feature work
 // (design/image/fe/be/app/3d) is held; only qa, bug, tech and knowledge work is listed. Understand before building more.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentType, decisionsFor, rulesFor, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
+import { POINTS, worktrees, agentType, decisionsFor, rulesFor, OPEN, REVIEW_CAP, analyze, devteam, frontmatter, git, help, lines, loadBacklog, loadProfile, loadRuns, modeNow, projectAt, riskOf, skillsFor } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -74,25 +80,31 @@ function model(t) {
   if (CODERS.includes(t.owner)) return t.estimate === "XS" && risk === "low" ? ["sonnet", "est:XS"] : [null, `est:${t.estimate ?? "?"} risk:${risk}`];
   return mode === "full" ? ["opus", "full mode"] : [null, "lean"];
 }
-function dispatch(t, m) {
+function dispatch(ts, m) {
+  const [t] = ts;
   const impl = IMPL.includes(t.owner) && t.kind !== "qa";
-  const risk = riskOf(t);
+  const RANK = ["low", "med", "high"];
+  const risk = RANK[Math.max(...ts.map((x) => RANK.indexOf(riskOf(x))))];
   const ctl = risk === "high" && control === "auto" ? "review" : control;
-  const skills = skillsFor(profile, t.owner, t.kind);
-  let p = `Task ${t.id}. Project root ${root}.`;
+  const skills = [...new Set(ts.flatMap((x) => skillsFor(profile, x.owner, x.kind)))];
+  const ids = ts.map((x) => x.id);
+  let p = ts.length > 1
+    ? `Tasks ${ids.join(", ")} (one bundle: one branch agent/${t.id.toLowerCase()}-<slug>, one worktree; do them in this order, commit each as '<task-id>: ...', write the same Branch: and Tour: lines on every task file, move each to In Review, one report with TASK: ${ids.join("+")}). Project root ${root}.`
+    : `Task ${t.id}. Project root ${root}.`;
   if (impl) p += ` Control: ${ctl}.`;
   p += ` Mode: ${mode}. Risk: ${risk}.`;
   if (impl && risk === "high" && !t.labels.includes("plan:ok")) p += " Plan first.";
   p += ` Skills: ${skills.join(", ") || "none"}. Kit: ${skill}.`;
   const rules = rulesFor(root, t.owner);
   if (rules) p += ` Project rules: ${rules.replace(/"/g, "'")}`;
-  const linked = [...new Map([...decisionsFor(root, [], t.id), ...(t.parent ? decisionsFor(root, [], t.parent) : [])].map((d) => [d.id, d])).values()];
+  const linked = [...new Map(ts.flatMap((x) => [...decisionsFor(root, [], x.id), ...(x.parent ? decisionsFor(root, [], x.parent) : [])]).map((d) => [d.id, d])).values()];
   if (linked.length) p += ` Decisions: ${linked.map((d) => d.id).join(", ")}.`;
   // Figma frames named in the packet: the agent looks at exactly these (via MCP or the cached picture + spec).
-  if (t.figma.length) p += ` Figma (${(dt["figma via"] || "auto").split(/\s/)[0]}): ${t.figma.join(" ")}.`;
+  const frames = [...new Set(ts.flatMap((x) => x.figma))];
+  if (frames.length) p += ` Figma (${(dt["figma via"] || "auto").split(/\s/)[0]}): ${frames.join(" ")}.`;
   // Parallel work on the same story or slice: name it, so shared choices become one decision record, not two guesses.
   const sib = backlog.tickets.filter(
-    (x) => x.id !== t.id && x.kind && x.kind !== "story" && (x.status === "in-progress" || batch.has(x.id)) && ((t.parent && x.parent === t.parent) || x.read.some((r) => t.read.includes(r))),
+    (x) => !ids.includes(x.id) && x.kind && x.kind !== "story" && (x.status === "in-progress" || batch.has(x.id)) && ts.some((y) => (y.parent && x.parent === y.parent) || x.read.some((r) => y.read.includes(r))),
   );
   if (impl && sib.length)
     p += ` Parallel: ${sib.map((x) => `${x.id} (@${x.owner})`).join(", ")} on the same story/slice. Before relying on a shared choice (component, token, API shape, helper), check decisions.mjs for and record it as a proposed decision; don't build what they own.`;
@@ -136,7 +148,7 @@ const candidate = handsBehind && !yours.length ? todo.find((t) => ["fe", "be", "
 
 const modeSrc = opt("--mode") ? "--mode" : sched ? `schedule: ${sched.note}` : "CLAUDE.md";
 console.log(
-  `mode ${mode} (${modeSrc}) | control ${control} | slots ${Math.max(slots, 0)} free (${runs.length} running) | ready ${todo.length}${flying.length ? ` + ${flying.length} in flight` : ""} | showing ${Math.min(limit, todo.length)}`,
+  `mode ${mode} (${modeSrc}) | control ${control} | slots ${Math.max(slots, 0)} free (${runs.length} running) | ready ${todo.length}${flying.length ? ` + ${flying.length} in flight` : ""}`,
 );
 if (sched?.due) console.log(`schedule switch due: run projects.mjs mode ${proj.slug} (persists lean), then set "Mode: lean" in CLAUDE.md`);
 if (awaiting.length)
@@ -147,14 +159,67 @@ if (errors.length) console.log(`WARNING backlog has ${errors.length} error(s): r
 if (yours.length) console.log(`yours (you write these; agents won't): ${yours.map((t) => `${t.id} ${t.title} [${t.status}]`).join("; ")} → when done: review-brief.mjs <root> <id> <your branch>`);
 if (candidate) console.log(`hands-on: you've written under ${hn}/${hd} of the done work. Suggest you take ${candidate.id} "${candidate.title}" yourself: backlog task edit ${candidate.id} -l human (or "coach me on ${candidate.id}")`);
 if (debtBehind && todo.some((t) => t.labels.includes("debt"))) console.log(`debt share below ${Math.round(share * 100)}%: debt tasks go first`);
-const batch = new Set(todo.slice(0, limit).map((x) => x.id));
-todo.slice(0, limit).forEach((t, i) => {
-  const [m, why] = model(t);
+// --- Overlap and bundles ---------------------------------------------------------------------------------
+const DOC = /^(docs|backlog)\/|\.md$|^https?:/i;
+// A path: drop §section, #anchor and :line suffixes and globs; anything else (prose, YAML markers) is not one.
+const norm = (p) => p.replace(/\\/g, "/").replace(/[§#].*$/, "").replace(/:\d+(-\d+)?$/, "").replace(/^\.\//, "").replace(/\/?\*.*$/, "").replace(/\/$/, "");
+const isPath = (p) => /^[\w.@-]+(\/[\w.@-]+)*$/.test(p) && /[./]/.test(p) && !DOC.test(p);
+const touchesOf = (t) => (t.touches.length ? t.touches.map(norm) : t.read.map(norm).filter(isPath)).filter(Boolean);
+const shared = (a, b) => a.filter((x) => b.some((y) => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`)));
+// Work in flight: what open agent branches actually changed (committed or not), plus in-progress tasks' declared files.
+const { base } = dt;
+const wts = worktrees(root);
+const flyFiles = [
+  ...branches.map((b) => {
+    const wt = wts.find((w) => w.branch === b);
+    const files = [...lines(git(root, "diff", "--name-only", `${base}...${b}`).out), ...(wt ? lines(git(wt.path, "status", "--porcelain").out).map((l) => l.slice(3)) : [])];
+    return { id: b.replace(/^agent\//, "").match(/^[a-z]+-[\d.]+/i)?.[0]?.toUpperCase() ?? b, files: files.map(norm) };
+  }),
+  ...backlog.tickets.filter((x) => x.status === "in-progress").map((x) => ({ id: x.id, files: touchesOf(x) })),
+].filter((f) => f.files.length);
+const bundling = !/^(off|no)$/i.test(dt.bundle ?? "");
+const small = (t) => (POINTS[t.estimate] ?? 3) <= 2;
+const canBundle = (t) => bundling && control !== "pair" && IMPL.includes(t.owner) && t.kind !== "qa" && riskOf(t) !== "high" && small(t) && !t.labels.includes("solo");
+const groups = [];
+const after = [];
+for (const t of todo) {
+  const tt = touchesOf(t);
+  const busy = flyFiles.find((f) => f.id.toLowerCase() !== t.id.toLowerCase() && shared(tt, f.files).length);
+  if (busy) {
+    after.push(`${t.id} after ${busy.id} (${shared(tt, busy.files).slice(0, 2).join(", ")})`);
+    continue;
+  }
+  const join_ = canBundle(t) && groups.find((g) => g.open && g.owner === t.owner && g.tasks.length < 3 && g.pts + POINTS[t.estimate] <= 4 && (g.tasks.some((x) => x.parent && x.parent === t.parent) || shared(tt, g.files).length));
+  if (join_) {
+    join_.tasks.push(t);
+    join_.pts += POINTS[t.estimate];
+    join_.files.push(...tt);
+    continue;
+  }
+  const clash = groups.find((g) => shared(tt, g.files).length);
+  if (clash) {
+    after.push(`${t.id} after ${clash.tasks[0].id} (${shared(tt, clash.files).slice(0, 2).join(", ")})`);
+    continue;
+  }
+  groups.push({ owner: t.owner, open: canBundle(t), pts: POINTS[t.estimate] ?? 3, files: [...tt], tasks: [t] });
+}
+const picked = groups.slice(0, limit);
+const batch = new Set(picked.flatMap((g) => g.tasks.map((x) => x.id)));
+// The bundle's model: the strongest any member needs (default > sonnet > haiku).
+const strongest = (ms) => (ms.some((m) => !m[0]) ? ms.find((m) => !m[0]) : ms.find((m) => m[0] === "opus") ?? ms.find((m) => m[0] === "sonnet") ?? ms[0]);
+picked.forEach((g, i) => {
+  const [m, why] = strongest(g.tasks.map(model));
+  const t = g.tasks[0];
   const shown = m ?? `default (${agentDefault(t.owner)})`;
-  console.log(`${i + 1}. ${t.id} [${t.priority || "-"}] ${t.kind} est:${t.estimate ?? "?"} @${t.owner} | model ${shown}, ${why} | chain ${chain(t.id)}`);
-  console.log(`   ${t.title}${profile.agents.includes(t.owner) ? "" : `  (WARNING @${t.owner} is not in profile ${profile.name})`}`);
-  console.log(`   ${dispatch(t, m)}`);
+  const head = g.tasks.length > 1 ? `BUNDLE ${g.tasks.map((x) => `${x.id} est:${x.estimate ?? "?"}`).join(" + ")} ${t.kind} @${t.owner}` : `${t.id} [${t.priority || "-"}] ${t.kind} est:${t.estimate ?? "?"} @${t.owner}`;
+  console.log(`${i + 1}. ${head} | model ${shown}, ${why} | chain ${Math.max(...g.tasks.map((x) => chain(x.id)))}`);
+  for (const x of g.tasks) console.log(`   ${g.tasks.length > 1 ? `${x.id}: ` : ""}${x.title}${profile.agents.includes(x.owner) ? "" : `  (WARNING @${x.owner} is not in profile ${profile.name})`}`);
+  console.log(`   ${dispatch(g.tasks, m)}`);
 });
-if (todo.length > limit) console.log(`… ${todo.length - limit} more (--limit ${todo.length})`);
+const bundled = picked.filter((g) => g.tasks.length > 1);
+if (bundled.length) console.log(`bundles: ${bundled.length} agent(s) do ${bundled.reduce((n, g) => n + g.tasks.length, 0)} tasks; runs.mjs start <lead id>; review-brief/merge on any member act on the whole bundle`);
+if (after.length) console.log(`waiting on overlap (dispatch next batch): ${after.join("; ")}`);
+if (groups.length > limit) console.log(`… ${groups.length - limit} more dispatch(es) (--limit ${groups.length})`);
+if (picked.length) console.log("batch: these are this session's work. When they're all awaiting you or merged, end with: \"batch done: /clear, then continue\" (a fresh coordinator re-reads only resume.mjs)");
 if (flying.length) console.log(`in flight (resume via runs.mjs list, don't redispatch): ${flying.map((id) => `${id} (${inFlight(id)})`).join(", ")}`);
 if (!todo.length && !flying.length) console.log("nothing ready: check backlog.mjs for blocked work");

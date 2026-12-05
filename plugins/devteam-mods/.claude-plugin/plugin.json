@@ -1,6 +1,6 @@
 {
   "name": "devteam-mods",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "devteam factory band above the prompt (stage, reviews, decisions, debt, context) and /task-replay: step through an agent's edits. Needs Claude Code 2.1.287+.",
   "author": { "name": "Primož Božič" },
   "types": "./types/index.d.ts"

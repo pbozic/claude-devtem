@@ -188,6 +188,8 @@ export function loadBacklog(root) {
       unblocks_on: packet("Unblocks on"),
       branch: packet("Branch"),
       tour: packet("Tour"),
+      // Paths, folders or globs the task will change (planners write it; next.mjs keeps overlapping work apart).
+      touches: (packet("Touches") ?? "").split(/[\s,]+/).filter((p) => p && p !== "-"),
       figma: (packet("Figma") ?? "").split(/[\s,]+/).filter((u) => /figma\.com\//.test(u)),
       ac: (body.match(/<!-- AC:BEGIN -->([\s\S]*?)<!-- AC:END -->/)?.[1].match(/^- \[/gm) ?? []).length,
       acs,
@@ -325,9 +327,20 @@ export const loadRuns = (root) => (existsSync(runsFile(root)) ? JSON.parse(readF
 // APPROVE may carry minors. A lens with no verdict file is pending.
 export const reviewDir = (root, id) => join(root, ".devteam", "reviews", id.toLowerCase());
 export function reviewState(root, id) {
-  const dir = reviewDir(root, id);
-  const pf = join(dir, "plan.json");
-  if (!existsSync(pf)) return null;
+  let dir = reviewDir(root, id);
+  let pf = join(dir, "plan.json");
+  // A bundled task is reviewed under its lead: find the plan whose bundle names it.
+  if (!existsSync(pf)) {
+    const rd = join(root, ".devteam", "reviews");
+    const k = String(id).toLowerCase();
+    const hit = (existsSync(rd) ? readdirSync(rd) : []).find((d) => {
+      const p = join(rd, d, "plan.json");
+      return existsSync(p) && (JSON.parse(readFileSync(p, "utf8")).bundle ?? []).some((x) => x.toLowerCase() === k);
+    });
+    if (!hit) return null;
+    dir = join(rd, hit);
+    pf = join(dir, "plan.json");
+  }
   const plan = JSON.parse(readFileSync(pf, "utf8"));
   const lenses = plan.lenses.map((l) => {
     const file = join(dir, `${l.lens}.verdict.md`);
@@ -415,3 +428,34 @@ export function supersedeOld(d, all) {
 // Decision confirm commands may name a built-in check: "devteam:token-lint" (figma.mjs lint). Resolved next to this
 // file, so it works from the plugin kit and from the copy vendored into .github/devteam/ for CI.
 export const resolveConfirm = (cmd) => (cmd === "devteam:token-lint" ? `node "${join(skillDir, "figma.mjs").split(sep).join("/")}" lint .` : cmd);
+
+// Bundles: small related tasks one agent does together on ONE branch (next.mjs groups them; the agent writes the
+// same "Branch:" line on each). The lead (lowest id) carries the review and the merge; the others ride along.
+export const POINTS = { XS: 1, S: 2, M: 3, L: 5, XL: 8 };
+const byNum = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
+const branchKey = (b) => (b ?? "").trim().replace(/^refs\/heads\//, "").toLowerCase();
+export function bundleOf(bk, t) {
+  const k = branchKey(t.branch);
+  const crew = k ? bk.tickets.filter((x) => branchKey(x.branch) === k && (x.status !== "done" || x.id === t.id)) : [];
+  return crew.length > 1 ? crew.sort(byNum) : [t];
+}
+// One task-shaped view of a bundle: every AC (prefixed with its task), the highest risk, the summed size.
+export function asBundle(crew) {
+  if (crew.length === 1) return { ...crew[0], bundle: null };
+  const [lead] = crew;
+  const risk = RISKS[Math.max(...crew.map((x) => RISKS.indexOf(riskOf(x))))];
+  const pts = crew.reduce((n, x) => n + (POINTS[x.estimate] ?? 3), 0);
+  const estimate = Object.keys(POINTS).find((e) => POINTS[e] >= pts) ?? "XL";
+  return {
+    ...lead,
+    title: `${lead.title} (+ ${crew.slice(1).map((x) => x.id).join(", ")})`,
+    risk,
+    estimate,
+    labels: [...new Set(crew.flatMap((x) => x.labels))].filter((l) => !l.startsWith("risk:") && !l.startsWith("est:")).concat(`risk:${risk}`, `est:${estimate}`),
+    acs: crew.flatMap((x) => x.acs.map((a) => `${x.id}: ${a}`)),
+    read: [...new Set(crew.flatMap((x) => x.read))],
+    figma: [...new Set(crew.flatMap((x) => x.figma))],
+    bundle: crew.map((x) => x.id),
+    crew,
+  };
+}

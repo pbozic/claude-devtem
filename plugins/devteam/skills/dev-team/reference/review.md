@@ -12,7 +12,7 @@ The goal is several specialised reviewers for the context cost of one: every bri
    - when a security lens runs: a dependency audit (changed manifests) and semgrep on the security files if installed, or CLAUDE.md `- Security checks: <cmd>`. These don't block; the security reviewer triages their findings first.
 
    FAIL → no reviewer runs; the printed tail goes to the implementer. The gate only re-runs when the diff changed. A branch checked out nowhere is not gated (it would test the wrong code).
-2. **Gate-only** (lean, risk:low, XS/S, no security/data paths, no red flags): the passing gate *is* the review. A `code` APPROVE is recorded and no agent runs. `--panel` forces reviewers.
+2. **Gate-only** (risk:low and XS in any mode, or XS/S in lean; no security/data paths, no red flags): the passing gate *is* the review. A `code` APPROVE is recorded and no agent runs. `--panel` forces reviewers.
 3. **Lenses**. The primary lens always runs: `code`, `visual` (design/image → design-lead) or `3d`. It carries the acceptance criteria. The others trigger on what changed:
 
 | Lens | Triggers on | Checks |
@@ -23,7 +23,7 @@ The goal is several specialised reviewers for the context cost of one: every bri
 | perf | routes/services/queries/pages, bundler config; only in full mode or at risk:high | N+1/unbounded queries, hot loops, bundle/assets, caching |
 
    The profile's `lenses` limits them (blender: 3d, visual; api: no ui). A `review:<lens>` label forces one.
-4. **Separate or folded**. A lens gets its own reviewer in full mode, at risk:high, when forced, or for security/data at risk:med. Otherwise its top two checks are folded into the primary brief. Lean mode allows at most 3 reviewers per task.
+4. **Separate or folded**. Each separate reviewer reads its own diff, so they scale with risk: **low** → the primary plus at most one (security/data, or forced); **med** → up to 2 more in lean, 3 in full; **high** → every triggered lens. The rest fold their top two checks into the primary brief. A **bundle** (tasks sharing one branch) gets one panel under its lead, over all its ACs, at its highest risk.
 5. **Models** (the dispatch line carries them): code → sonnet (opus at risk:high or est:L); security/data → sonnet (opus at risk:high); ui/perf/3d → haiku (sonnet at risk:high); visual → design-lead default.
 6. **Dispatch**. Send every printed `Agent(...)` line in ONE message (they're background agents), then end your turn. Each reviewer writes `.devteam/reviews/<id>/<lens>.verdict.md` and replies in one line.
 6b. **Severity**: `blocker`/`major` send work back; `minor` is a nit (never blocks, never causes a round); `unknown` = the reviewer couldn't verify it (a question for the implementer, never a guessed finding). No style findings: linters own them.

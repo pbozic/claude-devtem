@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { branchName, decisions, decisionsFor, supersedeOld, devteam, git, help, lines, loadBacklog, reviewState, riskOf, sh, skillDir, staleKnowledge, worktrees } from "./lib.mjs";
+import { asBundle, bundleOf, branchName, decisions, decisionsFor, supersedeOld, devteam, git, help, lines, loadBacklog, reviewState, riskOf, sh, skillDir, staleKnowledge, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -80,7 +80,9 @@ if (cmd === "team") {
   process.exit(0);
 }
 
-const t = loadBacklog(root)?.find(id ?? "") ?? fail(`unknown task ${id}`);
+const bk0 = loadBacklog(root);
+// A bundle (tasks sharing one branch) is one PR, under its lead; every member is marked Done on merge.
+const t = asBundle(bundleOf(bk0 ?? { tickets: [] }, bk0?.find(id ?? "") ?? fail(`unknown task ${id}`)));
 const branch = branchName(root, t.branch ?? "") ?? fail(`${t.id} has no "Branch:" line or the branch is gone`);
 const wt = worktrees(root).find((w) => w.branch === branch);
 const cwd = wt?.path ?? root;
@@ -149,12 +151,13 @@ if (cmd === "body") {
   // no push to a protected main. A PR closed unmerged changes nothing on main.
   if (!args.includes("--draft") && st?.approved && wt && now) {
     const marks = [];
-    const tf = join(wt.path, relative(root, t.file));
-    if (existsSync(tf) && !/^Accepted: on merge of PR/m.test(readFileSync(tf, "utf8"))) {
-      sh("backlog", ["task", "edit", t.id, "-s", "Done"], { cwd: wt.path });
-      const tf2 = loadBacklog(wt.path)?.find(t.id)?.file ?? tf;
-      writeFileSync(tf2, `${readFileSync(tf2, "utf8").replace(/\s*$/, "")}\n\nAccepted: on merge of PR #${now.number} (approvers on GitHub) risk=${riskOf(t)} review=${st.lenses.map((l) => l.lens).join("+")}\n`);
-      marks.push("task Done on merge");
+    for (const x of t.crew ?? [t]) {
+      const tf = join(wt.path, relative(root, x.file));
+      if (!existsSync(tf) || /^Accepted: on merge of PR/m.test(readFileSync(tf, "utf8"))) continue;
+      sh("backlog", ["task", "edit", x.id, "-s", "Done"], { cwd: wt.path });
+      const tf2 = loadBacklog(wt.path)?.find(x.id)?.file ?? tf;
+      writeFileSync(tf2, `${readFileSync(tf2, "utf8").replace(/\s*$/, "")}\n\nAccepted: on merge of PR #${now.number} (approvers on GitHub) risk=${riskOf(t)} review=${st.lenses.map((l) => l.lens).join("+")}${t.bundle ? ` bundle=${t.bundle.join("+")}` : ""}\n`);
+      if (!marks.length) marks.push(`${t.bundle ? t.bundle.join("+") : "task"} Done on merge`);
     }
     const props = decisions(wt.path).filter((d) => d.status === "proposed" && changed.includes(d.rel));
     for (const d of props) {

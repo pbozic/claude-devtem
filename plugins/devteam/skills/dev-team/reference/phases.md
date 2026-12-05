@@ -35,7 +35,7 @@ Load when planning (phases 1–3), at QA, launch and handover gates, for tracker
   - `no-design`
   - `trivial` (never with risk:high)
   - `plan:ok` (high-risk plan already approved)
-- `--dep` = blocked by. `--ref` = the read pack. `--ac` = acceptance criteria. Extra info goes in labels, refs, or the `## Packet` body (`Unblocks on:`, `Branch:`, `Tour:`, `Accepted:`).
+- `--dep` = blocked by. `--ref` = the read pack. `--ac` = acceptance criteria. Extra info goes in labels, refs, or the `## Packet` body (`Unblocks on:`, `Touches:` = paths/folders/globs it changes, `Branch:`, `Tour:`, `Accepted:`). `Touches:` drives batching: overlapping tasks wait for the next batch; small related tasks of one agent become a **bundle** (one agent, one branch, one review). Label `solo` keeps a task out of bundles; `- Bundle: off` in CLAUDE.md disables them.
 - Statuses: To Do → In Progress (the agent starts) → **In Review** (the agent reports done) → Done (`merge.mjs`).
 - Create and edit only through the `backlog` CLI. Run `backlog.mjs <root>` after every planning step; errors go back to that planner. The ready list comes only from `next.mjs` / `--ready`.
 - **Jira** (only if configured): the same structure (Epic = milestone) with **Blocks** links. You transition tickets.
@@ -52,7 +52,7 @@ Masters `docs/01–06` have one owner each. Implementers read **slices** only: a
 | Parallel agents | ≤ 2 | ≤ 5 |
 | Unreviewed backlog cap | 3 | 6 |
 | Design directions | 1 direction + variations | 3 directions |
-| Review panel | gate-only for XS/S risk:low; otherwise the primary lens, plus security/data as their own reviewers at med; ≤3 reviewers; other lenses folded in | every triggered lens is its own reviewer |
+| Review panel | gate-only for XS/S risk:low; low: primary + ≤1; med: primary + ≤2 (security/data); the rest folded in | gate-only for XS risk:low; low: primary + ≤1; med: primary + ≤3; high: every triggered lens |
 | Status report | at milestones | weekly / on request |
 | Discovery | audit + redirects (site) | + competitor and reference analysis |
 

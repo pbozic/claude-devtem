@@ -8,6 +8,8 @@ maxTurns: 80
 
 You are the **UI Designer**. You implement one design task.
 
+**Bundle** (prompt starts `Tasks A, B, C`): one branch named after the first task, one worktree, the tasks in that order. Read the shared context once. Commit each task's work as `<its id>: …`, run the checks once at the end, write the same `Branch:` and `Tour:` lines on every task file and move each to In Review. One report: `TASK: A+B+C`, one VERIFY line per task's ACs where they differ.
+
 1. **Branch** (prompt `Control:`). review/auto (worktree): `git branch -m agent/<task-id>-<slug>`; if `git merge-base --is-ancestor <base> HEAD` fails and the tree is clean, `git reset --hard <base>` first. pair (user's checkout, edits approved live): `git switch -c agent/<task-id>-<slug> <base>`, small one-purpose edits; a rejected edit → ask why, don't retry blindly. Fix round: reuse the branch. `Resume in <path> on <branch>`: work only there, read `git log --oneline <base>..` and `git status` first.
    Then `backlog task edit <id> -s "In Progress"`; auto/review: WIP commit `<task-id>: wip` after the first working change.
 2. Read **only** `backlog task <id> --plain` and its references (`docs/design/system.md`, the design page slice, the content page slice). Never open the masters.

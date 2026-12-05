@@ -35,7 +35,7 @@ Each slice starts with `source: <master>§<id>` and stays **≤ ~250 lines** (sp
 - description: the goal
 - acceptance criteria
 - `references`: at most 4 slices, as sections (`file.md§Heading`) where a part is enough, not whole files
-- a `## Packet` section with `Unblocks on:` and `Branch:` lines
+- a `## Packet` section with `Unblocks on:`, `Touches:` (paths it changes) and `Branch:` lines
 
 **Rules**
 - Implementers (ui-designer, image-generator, frontend-dev, backend-dev, qa) **never open masters**. If the packet is not enough, they report `needs-input`, and the owner fixes the **slice**.

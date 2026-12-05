@@ -212,6 +212,9 @@ export const register: Register = on => {
         {s.proposed > 0 && <Text color="permission"> · decide {s.proposed}</Text>}
         {s.debt !== null && s.debt > 0 && <Text dimColor> · debt {s.debt}</Text>}
         {pct !== undefined && <Text color={pct >= 80 ? 'warning' : 'subtle'}> · ctx {Math.round(pct)}%</Text>}
+        {pct !== undefined && pct >= 40 && (s.building.length === 0 && !s.review.some(r => /reviewing|fixes|fail/.test(r.state))
+          ? <Text color="warning"> · batch idle: /clear → continue</Text>
+          : pct >= 75 ? <Text color="warning"> · fresh session after this batch</Text> : null)}
         <Text> </Text>
         <Button key="replay" label="Replay" onPress={async () => { await update($, view, () => ({ group: null, index: 0 })); await $.ui.open({ id: PANE, title: 'Task replay' }) }} />
         <Button key="hide" label="Hide" onPress={() => update($, hidden, () => true)} />

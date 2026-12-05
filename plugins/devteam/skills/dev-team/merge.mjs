@@ -20,7 +20,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { branchName, decisions, supersedeOld, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
+import { asBundle, bundleOf, branchName, decisions, supersedeOld, reviewState, devteam, git, help, lines, loadBacklog, riskOf, sh, staleKnowledge, verifyCommand, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -66,7 +66,11 @@ if (existsSync(redFile) && !dry) {
   const red = JSON.parse(readFileSync(redFile, "utf8"));
   fail(`the base is red since the ${red.task} merge (${red.at}). Fix it, then run: node merge.mjs ${rootArg} --recheck`);
 }
-const t = loadBacklog(root)?.find(id) ?? fail(`unknown task ${id} in ${root}`);
+const bk0 = loadBacklog(root);
+// A bundle (tasks sharing one agent branch) merges once, as its lead; every member is marked Done.
+const crew = bundleOf(bk0 ?? { tickets: [] }, bk0?.find(id) ?? fail(`unknown task ${id} in ${root}`));
+const t = asBundle(crew);
+const ids = crew.map((x) => x.id).join("+");
 // Team mode: nothing merges locally. The PR is merged on GitHub (after a teammate's approval); pr.mjs land does it
 // (with the user's OK, which is why merge.mjs was called) and the bookkeeping. --dry-run only shows the PR status.
 if (devteam(root).team) {
@@ -102,7 +106,7 @@ for (let i = 0; staged.length && !dry && i < 6; i++) {
 }
 if (staged.length) fail(`staged changes in the base checkout (git merge needs a clean index):\n  ${staged.join("\n  ")}\ncommit or unstage them first`);
 const wt = worktrees(root).find((w) => w.branch === branch);
-const msg = `Merge ${t.id}: ${t.title}`;
+const msg = `Merge ${ids}: ${t.title}`;
 // Brief: required for risk:high (the human must be able to explain the change before it lands).
 const briefRel = `docs/briefs/${t.id}.md`;
 const hasBrief = existsSync(join(root, briefRel)) || git(root, "cat-file", "-e", `${branch}:${briefRel}`).ok || (wt && existsSync(join(wt.path, briefRel)));
@@ -124,7 +128,7 @@ const taskRel =(file) => relative(root, file).replace(/\\/g, "/");
 if (dry) {
   console.log(`dry-run, nothing changed. checks ok: on ${base}, ${changed.length} changed file(s), none uncommitted here (${dirty.size} unrelated dirty)`);
   console.log(`would merge   git merge --no-ff -m "${msg}" ${branch}`);
-  console.log(`would mark    backlog task edit ${t.id} -s Done; append "${accepted}"; commit only ${taskRel(t.file)}`);
+  console.log(`would mark    backlog task edit ${crew.map((x) => x.id).join(", ")} -s Done; append "${accepted}"; commit only ${crew.map((x) => taskRel(x.file)).join(", ")}`);
   console.log(`would clean   ${wt ? `${wt.locked ? "unlock + " : ""}remove worktree ${wt.path}; ` : "no worktree; "}git branch -d ${branch}`);
   console.log(`would verify  ${noVerify ? "skipped (--no-verify)" : vcmd ?? "no verify/test script found, skipped"}`);
   process.exit(0);
@@ -173,12 +177,23 @@ if (!r.ok && !resolved) {
 }
 const mergeSha = git(root, "rev-parse", "--short", "HEAD").out;
 
-// 3. Done + commit only the task file (the file may be renamed by the edit: commit both paths).
-const before = taskRel(loadBacklog(root).find(t.id).file);
-const ed = sh("backlog", ["task", "edit", t.id, "-s", "Done"], { cwd: root });
-let task = `${t.id} NOT marked Done: ${one(ed.err || ed.out)}`;
-if (ed.ok) {
-  const after = taskRel(loadBacklog(root).find(t.id)?.file ?? before);
+// 3. Done + commit only the task files (a file may be renamed by the edit: commit both paths).
+const marked = [];
+const notMarked = [];
+const paths = [];
+for (const x of crew) {
+  const before = taskRel(loadBacklog(root).find(x.id).file);
+  const ed = sh("backlog", ["task", "edit", x.id, "-s", "Done"], { cwd: root });
+  if (!ed.ok) {
+    notMarked.push(`${x.id} (${one(ed.err || ed.out)})`);
+    continue;
+  }
+  const after = taskRel(loadBacklog(root).find(x.id)?.file ?? before);
+  paths.push(before, after);
+  marked.push({ id: x.id, after });
+}
+let task = notMarked.length ? `NOT marked Done: ${notMarked.join("; ")}` : "";
+if (marked.length) {
   // Decision records the branch proposed are decided by this merge (the user's OK): accepted, same commit.
   const allAdr = decisions(root);
   const adrs = args.includes("--keep-proposed") ? [] : allAdr.filter((d) => d.status === "proposed" && changed.includes(d.rel));
@@ -189,13 +204,14 @@ if (ed.ok) {
     writeFileSync(d.file, s);
     for (const id of supersedeOld(d, allAdr)) retired.push(allAdr.find((x) => x.id === id).rel);
   }
-  appendFileSync(join(root, after), `\n${accepted} merge=${mergeSha}${adrs.length ? ` decisions=${adrs.map((d) => d.id).join("+")}` : ""}\n`);
-  const paths = [...new Set([before, after, ...adrs.map((d) => d.rel), ...retired])];
-  if (!git(root, "status", "--porcelain", "--", ...paths).out) task = `${t.id} Done (task file unchanged or already committed)`;
+  for (const m of marked) appendFileSync(join(root, m.after), `\n${accepted} merge=${mergeSha}${adrs.length ? ` decisions=${adrs.map((d) => d.id).join("+")}` : ""}${crew.length > 1 ? ` bundle=${ids}` : ""}\n`);
+  const all = [...new Set([...paths, ...adrs.map((d) => d.rel), ...retired])];
+  const doneIds = marked.map((m) => m.id).join("+");
+  if (!git(root, "status", "--porcelain", "--", ...all).out) task = `${doneIds} Done (task files unchanged or already committed)${task ? `; ${task}` : ""}`;
   else {
-    retry(() => git(root, "add", "--", ...paths), "add");
-    const c = retry(() => git(root, "commit", "-m", `${t.id}: done`, "--", ...paths), "commit");
-    task = c.ok ? `${t.id} Done, committed ${after} (${git(root, "rev-parse", "--short", "HEAD").out})` : `${t.id} Done but NOT committed: ${one(c.err || c.out)}`;
+    retry(() => git(root, "add", "--", ...all), "add");
+    const c = retry(() => git(root, "commit", "-m", `${doneIds}: done`, "--", ...all), "commit");
+    task = (c.ok ? `${doneIds} Done, committed ${marked.map((m) => m.after).join(", ")} (${git(root, "rev-parse", "--short", "HEAD").out})` : `${doneIds} Done but NOT committed: ${one(c.err || c.out)}`) + (task ? `; ${task}` : "");
   }
 }
 

@@ -34,6 +34,7 @@ Inputs, read by section:
      - FE and BE meet at the **contract**: FE uses a mock, so they never wait on each other.
      - Each shared file (layout, functions.php, config, routes) is owned by one task, and the others depend on it.
      - Each dependency gets an `Unblocks on:` line in the `## Packet` body section.
+     - Each code task gets a `Touches:` line in the packet: the paths, folders or globs it will change (`src/cart/, app/api/orders/*.ts`). next.mjs keeps overlapping tasks out of the same batch and groups small related ones into one agent.
    - Refs: at most 4, as `file.md§Heading` where a section is enough. Label pure text/config tasks `trivial` (never for dependency, tooling or design choices).
    - **One QA task per story**: `-a @qa -l qa,est:XS`, depending on all of the story's tasks, with the story's acceptance criteria copied in, `--ref docs/tech/frontend.md`.
    - Estimate every task. Split anything that is `est:L`.
@@ -44,6 +45,8 @@ Inputs, read by section:
 Lazy-senior architecture: native and stdlib first, existing dependencies first, no speculative layers. Every new dependency needs a decision record (kind dependency).
 
 ## Implementing (tech tasks: scaffold, quality kit, CI, staging)
+
+**Bundle** (prompt starts `Tasks A, B, C`): one branch named after the first task, one worktree, the tasks in that order. Read the shared context once. Commit each task's work as `<its id>: …`, run the checks once at the end, write the same `Branch:` and `Tour:` lines on every task file and move each to In Review. One report: `TASK: A+B+C`, one VERIFY line per task's ACs where they differ.
 
 1. Branch per `Control:`: worktree (review/auto) → `git branch -m agent/<task-id>-<slug>` (stale base guard: if `git merge-base --is-ancestor <base> HEAD` fails and the tree is clean, `git reset --hard <base>` first); pair → `git switch -c agent/<task-id>-<slug> <base>`; `Resume in <path>` → work only there. Then `backlog task edit <id> -s "In Progress"` and an early WIP commit `<task-id>: wip` (auto, review).
 2. Read only the task, its refs (the named `§` sections) and the files you change.

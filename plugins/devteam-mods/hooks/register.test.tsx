@@ -20,11 +20,11 @@ const DIRS: Record<string, { name: string; kind: 'file' | 'dir' }[]> = {
 let tick = 1_000_000
 // Windows presents /p as C:\p: compare paths in one form.
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
-function project(on: any) {
+function project(on: any, files: Record<string, string> = FILES) {
   on('clock.now', () => ({ value: (tick += 5000) }))
-  on('fs.read', (_: unknown, e: { path: string }) => (norm(e.path) in FILES ? { value: FILES[norm(e.path)] } : { deny: 'ENOENT' }))
+  on('fs.read', (_: unknown, e: { path: string }) => (norm(e.path) in files ? { value: files[norm(e.path)] } : { deny: 'ENOENT' }))
   on('fs.list', (_: unknown, e: { path: string }) => (norm(e.path) in DIRS ? { value: DIRS[norm(e.path)] } : { deny: 'ENOENT' }))
-  on('fs.exists', (_: unknown, e: { path: string }) => ({ value: norm(e.path) in FILES }))
+  on('fs.exists', (_: unknown, e: { path: string }) => ({ value: norm(e.path) in files }))
   on('command.register', () => ({ value: { command: 'x' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
@@ -72,5 +72,13 @@ test('an agent edit is replayed as a diff, grouped by its task', async ($, on) =
   expect((await ui.find({ type: 'Text', text: /src\/a\.css/ }))?.text).toContain('src/a.css')
   expect((await ui.find({ type: 'Text', text: /^\+ / }))?.text).toBe('+ .a{padding:$4}')
   expect((await ui.find({ type: 'Text', text: /^- / }))?.text).toBe('- .a{padding:24px}')
+  await ui.unmount()
+})
+
+test('an idle batch with a full context suggests a fresh coordinator', async ($, on) => {
+  project(on, { ...FILES, '/p/backlog/tasks/task-7 - Cart.md': '---\nid: TASK-7\ntitle: Cart\nstatus: Done\n---\n', '/p/.devteam/reviews/task-6/ui.verdict.md': 'APPROVE\n' })
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ plugin: 'devteam-mods', component: 'AbovePrompt', props: { hasSurvey: false }, surface: 'terminal' } as any)
+  expect((await ui.find({ type: 'Text', text: /batch idle/ }))?.text).toContain('/clear')
   await ui.unmount()
 })

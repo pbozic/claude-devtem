@@ -9,9 +9,9 @@
 // Lenses: code (correctness, tests, scope), security, ui (incl. a11y), data (migrations/schema), perf,
 // visual (design/image tasks → design-lead), 3d (3d tasks). The primary lens (code, visual or 3d) always runs
 // and carries the ACs. Others trigger on changed paths, labels (review:<lens> forces one) and
-// risk; the profile's "lenses" limits them. Each lens is a SEPARATE reviewer when: full mode, risk:high, forced
-// by label, or security/data at risk:med. Otherwise its top checks are FOLDED into the primary brief. Lean mode
-// caps separate reviewers at 3 (primary + 2).
+// risk; the profile's "lenses" limits them. Separate reviewers (each reads its own diff): risk:low → primary + at most
+// one (security/data or forced); med → +2 in lean, +3 in full; high → every triggered lens. The rest FOLD into the
+// primary brief (its top checks). A bundle (tasks sharing one branch) is reviewed once, under its lead.
 // Context economy: each lens brief lists only that lens's files and a diff limited to them, and is written to
 // .devteam/reviews/<id>/<lens>.md; the dispatch prompt only points at it. Reviewers write <lens>.verdict.md and
 // reply in one line. Re-running plans only lenses that are pending, asked for changes, or whose files changed
@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { agentType, decisions, decisionsFor, resolveConfirm, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
+import { asBundle, bundleOf, agentType, decisions, decisionsFor, resolveConfirm, rulesFor, verifyCommand, RISKS as TIERS, branchName, devteam, git, help, lines, loadBacklog, loadProfile, reviewDir, reviewState, riskOf, suggestRisk, worktrees } from "./lib.mjs";
 
 help(import.meta.url);
 const args = process.argv.slice(2);
@@ -66,7 +66,9 @@ if (args.includes("--stats")) {
 }
 if (!rootArg || !id) fail("usage: review-brief.mjs <project-root> <task-id> [branch] [--collect | --approve <lens> | --grade <lens> good|noise|missed] | <root> --stats   (--help)");
 const root = resolve(rootArg);
-const t = loadBacklog(root)?.find(id) ?? fail(`unknown task ${id} in ${root}`);
+const bk = loadBacklog(root);
+// A bundle (tasks sharing one agent branch) is reviewed once, as its lead: all ACs, the highest risk, the summed size.
+const t = asBundle(bundleOf(bk ?? { tickets: [] }, bk?.find(id) ?? fail(`unknown task ${id} in ${root}`)));
 const dir = reviewDir(root, t.id);
 const SEV = { blocker: 0, major: 1, minor: 2, unknown: 3 };
 
@@ -284,9 +286,11 @@ const trig = {
 };
 const PRIORITY = ["security", "data", "ui", "perf"];
 const extra = PRIORITY.filter((l) => (trig[l] || forced.includes(l)) && allowed.includes(l));
-const wantsOwn = (l) => mode === "full" || tier === "high" || forced.includes(l) || (["security", "data"].includes(l) && tier === "med");
-let separate = extra.filter(wantsOwn);
-if (mode !== "full") separate = separate.slice(0, 2);
+// Separate reviewers cost a full read each; low risk gets the primary plus at most one (security/data or forced),
+// med up to 2 extra in lean and 3 in full, high every triggered lens. The rest fold into the primary brief.
+const wantsOwn = (l) => forced.includes(l) || tier === "high" || (tier === "med" && (mode === "full" || ["security", "data"].includes(l))) || (tier === "low" && ["security", "data"].includes(l));
+const ownCap = tier === "high" ? 9 : tier === "med" ? (mode === "full" ? 3 : 2) : 1;
+let separate = extra.filter(wantsOwn).slice(0, Math.max(ownCap, forced.length));
 const folded = extra.filter((l) => !separate.includes(l));
 const lensFiles = {
   code: code.length ? code : paths,
@@ -371,7 +375,7 @@ const savePlan = () =>
   writeFileSync(
     join(dir, "plan.json"),
     JSON.stringify(
-      { task: t.id, branch, base: sha, mode, risk: tier, primary, folded, round, gate, at: new Date().toISOString(), lenses: lenses.map(({ lens, agent, model, hash, files: f }) => ({ lens, agent, model, hash, files: f.length })) },
+      { task: t.id, ...(t.bundle ? { bundle: t.bundle } : {}), branch, base: sha, mode, risk: tier, primary, folded, round, gate, at: new Date().toISOString(), lenses: lenses.map(({ lens, agent, model, hash, files: f }) => ({ lens, agent, model, hash, files: f.length })) },
       null,
       1,
     ),
@@ -418,14 +422,14 @@ if (secLens && gate?.ok && !args.includes("--no-gate")) {
   }
 }
 
-// Gate-only: lean mode, risk:low, XS/S, nothing security/data-shaped, no red flags → the passing gate is the review.
+// Gate-only: risk:low and XS in any mode (XS/S in lean), nothing security/data-shaped, no red flags → the passing gate is the review.
 const gateOnly =
-  mode !== "full" && tier === "low" && small && primary === "code" && gate?.ok && !forced.length && !extra.some((l) => ["security", "data"].includes(l)) && !weakened.length && !oversize && pathTier === "low";
+  (mode !== "full" || t.estimate === "XS") && tier === "low" && small && primary === "code" && gate?.ok && !forced.length && !extra.some((l) => ["security", "data"].includes(l)) && !weakened.length && !oversize && pathTier === "low";
 if (gateOnly && !args.includes("--panel")) {
-  writeFileSync(join(dir, "code.verdict.md"), `APPROVE\n(gate-only: lean, risk:low, est:${t.estimate ?? "?"}; ${verify} passed; no reviewer agent)\n`);
+  writeFileSync(join(dir, "code.verdict.md"), `APPROVE\n(gate-only: ${mode}, risk:low, est:${t.estimate ?? "?"}; ${verify} passed; no reviewer agent)\n`);
   lenses.splice(1);
   savePlan();
-  console.log(`review ${t.id} gate-only: PASS ${verify} → APPROVE recorded, no reviewer dispatched (lean, risk:low, est:${t.estimate ?? "?"}; --panel forces reviewers)`);
+  console.log(`review ${t.id} gate-only: PASS ${verify} → APPROVE recorded, no reviewer dispatched (${mode}, risk:low, est:${t.estimate ?? "?"}; --panel forces reviewers)`);
   process.exit(0);
 }
 

@@ -37,7 +37,7 @@ Never read code.
    - one **mockup** task per page: `-a @ui-designer -l design,est:S --ref docs/design/system.md --ref docs/design/pages/P1-home.md --ref docs/content/pages/P1-home.md --ac "…"`
    - one **image** task per image: `-a @image-generator -l image,est:XS`. The brief goes in the description: purpose, size, style, content, avoid, file name.
 
-   Add `--dep` plus a `## Packet` `Unblocks on:` line for each dependency. At most 4 refs, as `file.md§Heading` where a section is enough. A mockup has ≤10 frames (state × viewport) unless est:L: list them in the page slice.
+   Add `--dep` plus a `## Packet` `Unblocks on:` line for each dependency, and a `Touches:` line with the paths the task changes (mockup or theme files). At most 4 refs, as `file.md§Heading` where a section is enough. A mockup has ≤10 frames (state × viewport) unless est:L: list them in the page slice.
 4. Run `node <validator> <root>` and fix the errors.
 
 ## Reviews (a task and a branch, or the base branch for visual QA)

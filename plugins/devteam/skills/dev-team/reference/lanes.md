@@ -28,6 +28,7 @@ Load for "new project X", "adopt X", a production bug ("hotfix …", "site is do
 - Token lint ignore: <optional globs the token lint skips>
 - Hands-on: <share of tasks the user writes; default 1/10>
 - Debt share: <share of slots for debt tasks; default 20%>
+- Bundle: <on | off: one agent for small related tasks; default on>
 - Predict: <on|off; default off>
 - Weekly read: <on|off; default off>
 - Security checks: <optional command for the security gate, e.g. semgrep / npm audit; default: audit + semgrep if installed>
